@@ -215,10 +215,130 @@ EOT;
         return $result ?: $where;
     }
 
+    public static function ensureTableExists(string $table, array $data): void {
+        $pdo = self::getPdo();
+        $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        $driver = self::getDriver();
+
+        // 1. Check if table exists
+        $tableExists = false;
+        try {
+            if ($driver === 'sqlite') {
+                $stmt = $pdo->prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = :t");
+                $stmt->execute([':t' => $tableClean]);
+                $tableExists = (bool)$stmt->fetchColumn();
+            } else {
+                $stmt = $pdo->prepare("SHOW TABLES LIKE :t");
+                $stmt->execute([':t' => $tableClean]);
+                $tableExists = (bool)$stmt->fetchColumn();
+            }
+        } catch (\Throwable $e) {
+            $tableExists = false;
+        }
+
+        if (!$tableExists) {
+            // Auto-create table on the fly
+            $colDefs = [];
+            if ($driver === 'sqlite') {
+                $colDefs[] = "`id` INTEGER PRIMARY KEY AUTOINCREMENT";
+                $colDefs[] = "`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP";
+                foreach ($data as $key => $val) {
+                    $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+                    if ($cleanKey === 'id' || $cleanKey === 'created_at') continue;
+                    $type = is_numeric($val) ? 'REAL' : 'TEXT';
+                    $colDefs[] = "`{$cleanKey}` {$type}";
+                }
+                $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ")";
+            } else {
+                $colDefs[] = "`id` INT AUTO_INCREMENT PRIMARY KEY";
+                $colDefs[] = "`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP";
+                foreach ($data as $key => $val) {
+                    $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+                    if ($cleanKey === 'id' || $cleanKey === 'created_at') continue;
+                    $type = is_numeric($val) ? 'DECIMAL(15,2)' : 'TEXT';
+                    $colDefs[] = "`{$cleanKey}` {$type}";
+                }
+                $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+            }
+            try {
+                $pdo->exec($sql);
+            } catch (\Throwable $e) {
+                // Ignore if already created
+            }
+            return;
+        }
+
+        // 2. If table exists, check if any submitted column is missing and auto-alter
+        try {
+            $existingCols = [];
+            if ($driver === 'sqlite') {
+                $colsStmt = $pdo->query("PRAGMA table_info(`{$tableClean}`)");
+                while ($c = $colsStmt->fetch()) {
+                    $existingCols[] = strtolower($c['name']);
+                }
+            } else {
+                $colsStmt = $pdo->query("SHOW COLUMNS FROM `{$tableClean}`");
+                while ($c = $colsStmt->fetch()) {
+                    $existingCols[] = strtolower($c['Field']);
+                }
+            }
+
+            foreach ($data as $key => $val) {
+                $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+                if (!in_array(strtolower($cleanKey), $existingCols, true)) {
+                    $type = is_numeric($val) ? ($driver === 'sqlite' ? 'REAL' : 'DECIMAL(15,2)') : 'TEXT';
+                    $pdo->exec("ALTER TABLE `{$tableClean}` ADD COLUMN `{$cleanKey}` {$type}");
+                }
+            }
+        } catch (\Throwable $e) {
+            // Ignore alter table exceptions
+        }
+    }
+
+    public static function sum(string $table, string $column, ?string $where = null): float {
+        $pdo = self::getPdo();
+        $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        $colClean = preg_replace('/[^a-zA-Z0-9_]/', '', $column);
+        $sql = "SELECT SUM(`{$colClean}`) as total FROM `{$tableClean}`";
+        $params = [];
+        if (!empty($where)) {
+            $sql .= " WHERE " . self::parseWhereClause($where, $params);
+        }
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $res = $stmt->fetch();
+            return (float)($res['total'] ?? 0);
+        } catch (\Throwable $e) {
+            return 0.0;
+        }
+    }
+
+    public static function count(string $table, ?string $where = null): int {
+        $pdo = self::getPdo();
+        $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        $sql = "SELECT COUNT(*) as total FROM `{$tableClean}`";
+        $params = [];
+        if (!empty($where)) {
+            $sql .= " WHERE " . self::parseWhereClause($where, $params);
+        }
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $res = $stmt->fetch();
+            return (int)($res['total'] ?? 0);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
     public static function insert(string $table, array $data): bool {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         if (empty($data)) return false;
+
+        // Auto-create table and columns if not existing
+        self::ensureTableExists($tableClean, $data);
 
         $fields = array_keys($data);
         $cleanFields = array_map(fn($f) => "`" . preg_replace('/[^a-zA-Z0-9_]/', '', $f) . "`", $fields);

@@ -55,18 +55,18 @@ if (!file_exists($indexOne)) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Welcome to OneWeb</title>
 </head>
-<body>
-    <one-container max-width="5xl" class="py-12">
-        <div class="text-center">
-            <one-badge variant="purple">Successfully Installed</one-badge>
-            <h1 class="text-4xl font-extrabold my-4 text-gradient-primary">Welcome to OneWeb!</h1>
-            <p class="text-slate-400 text-lg mb-8">Your HTML-first PHP template engine is ready to go.</p>
+<body class="bg-white text-gray-900">
+    <one-container max-width="5xl" class="py-16">
+        <div class="text-center mb-10">
+            <one-badge variant="success">Engine Active</one-badge>
+            <h1 class="text-4xl font-extrabold my-3 text-gray-900">Welcome to OneWeb</h1>
+            <p class="text-gray-600 text-lg">Your HTML-first dynamic web template engine is ready to go.</p>
         </div>
         
-        <one-card title="Start Customizing" price="Step 1">
-            <p class="mb-4">Open the following file and edit it to change this page:</p>
-            <code class="block bg-slate-950 p-4 rounded text-emerald-400 mb-4">public/index.one</code>
-            <p>You can create other pages like <code>public/about.one</code> which will resolve to <code>/about</code>.</p>
+        <one-card title="Start Building" price="Ready">
+            <p class="mb-3 text-gray-700">Open and edit your homepage template:</p>
+            <code class="block bg-gray-50 border border-gray-200 p-3.5 rounded-lg text-blue-600 font-mono mb-4">public/index.one</code>
+            <p class="text-gray-600 text-sm">Create other pages like <code>public/about.one</code> which automatically resolve to <code>/about</code>.</p>
         </one-card>
     </one-container>
 </body>
@@ -93,9 +93,9 @@ $path = ltrim($requestUri, '/');
 // Security Shield: Block direct access to internal partials, db.json, or engine files
 if (preg_match('/^(includes\/|oneweb\/|\.env|db\.json|\.git)/i', $path)) {
     header("HTTP/1.1 404 Not Found");
-    echo "<div style='font-family:sans-serif; background:#090d16; color:#f43f5e; padding:4rem; text-align:center;'>
+    echo "<div style='font-family:sans-serif; background:#ffffff; color:#dc2626; padding:4rem; text-align:center;'>
         <h2 style='font-size:2rem; font-weight:bold;'>404 Not Found</h2>
-        <p style='color:#94a3b8; margin-top:1rem;'>Direct access to internal partials or engine files is strictly prohibited.</p>
+        <p style='color:#64748b; margin-top:1rem;'>Direct access to internal partials or engine files is strictly prohibited.</p>
     </div>";
     exit;
 }

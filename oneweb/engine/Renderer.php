@@ -136,10 +136,16 @@ class Renderer {
                     $html .= "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($signature) . "\">\n";
                     $html .= "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"" . htmlspecialchars($redirect) . "\">\n";
 
-                    // Inject Flash Validation Alerts if present
+                    // Inject Flash Success or Error Alerts if present
+                    if (!empty($_SESSION['_oneweb_flash_success'])) {
+                        $html .= "  <div class=\"mb-4 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium flex items-center gap-2\">\n";
+                        $html .= "    <i class=\"fa-solid fa-circle-check text-emerald-600\"></i> " . htmlspecialchars($_SESSION['_oneweb_flash_success']) . "\n";
+                        $html .= "  </div>\n";
+                        unset($_SESSION['_oneweb_flash_success']);
+                    }
                     if (!empty($_SESSION['_oneweb_flash_error'])) {
-                        $html .= "  <div class=\"mb-4 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold\">\n";
-                        $html .= "    <i class=\"fa-solid fa-triangle-exclamation mr-2\"></i> " . htmlspecialchars($_SESSION['_oneweb_flash_error']) . "\n";
+                        $html .= "  <div class=\"mb-4 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium flex items-center gap-2\">\n";
+                        $html .= "    <i class=\"fa-solid fa-triangle-exclamation text-red-500\"></i> " . htmlspecialchars($_SESSION['_oneweb_flash_error']) . "\n";
                         $html .= "  </div>\n";
                         unset($_SESSION['_oneweb_flash_error']);
                     }
@@ -241,6 +247,59 @@ class Renderer {
     private function evaluateExpression(string $expr, array $context) {
         $expr = trim($expr);
 
+        // Pipe filter syntax e.g. {{ price | money }} or {{ total | number }}
+        if (strpos($expr, '|') !== false) {
+            $parts = explode('|', $expr);
+            $baseExpr = trim(array_shift($parts));
+            $val = $this->evaluateExpression($baseExpr, $context);
+            foreach ($parts as $filter) {
+                $val = $this->applyFilter($val, trim($filter));
+            }
+            return $val;
+        }
+
+        // Collection methods: e.g. transactions.sum('amount') or transactions.count
+        if (preg_match('/^([a-zA-Z0-9_]+)\.sum\([\'"]([a-zA-Z0-9_]+)[\'"]\)$/', $expr, $m)) {
+            $collName = $m[1];
+            $colName = $m[2];
+            $coll = $context[$collName] ?? null;
+            if (is_array($coll)) {
+                $total = 0.0;
+                foreach ($coll as $item) {
+                    $itemArr = (array)$item;
+                    $total += (float)($itemArr[$colName] ?? 0);
+                }
+                return $total;
+            }
+            return Database::sum($collName, $colName);
+        }
+
+        if (preg_match('/^([a-zA-Z0-9_]+)\.count(?:\(\))?$/', $expr, $m)) {
+            $collName = $m[1];
+            $coll = $context[$collName] ?? null;
+            if (is_array($coll)) {
+                return count($coll);
+            }
+            return Database::count($collName);
+        }
+
+        // Inline Math and Arithmetic Expressions: +, -, *, /
+        if (preg_match('/^(.+?)\s*([\+\-\*\/])\s*(.+)$/', $expr, $mathMatches)) {
+            $left = $this->evaluateExpression(trim($mathMatches[1]), $context);
+            $op = $mathMatches[2];
+            $right = $this->evaluateExpression(trim($mathMatches[3]), $context);
+
+            if (is_numeric($left) && is_numeric($right)) {
+                return match ($op) {
+                    '+' => (float)$left + (float)$right,
+                    '-' => (float)$left - (float)$right,
+                    '*' => (float)$left * (float)$right,
+                    '/' => ((float)$right != 0) ? (float)$left / (float)$right : 0.0,
+                    default => 0.0
+                };
+            }
+        }
+
         // Dot notation property access e.g. user.name, auth.user.email
         if (strpos($expr, '.') !== false) {
             $parts = explode('.', $expr);
@@ -262,12 +321,51 @@ class Renderer {
             return $context[$expr];
         }
 
-        // Check if literal number or string
+        // Check if quoted string literal e.g. "active" or 'hello'
+        if ((str_starts_with($expr, '"') && str_ends_with($expr, '"')) || (str_starts_with($expr, "'") && str_ends_with($expr, "'"))) {
+            return substr($expr, 1, -1);
+        }
+
+        // Check if literal number
         if (is_numeric($expr)) {
             return $expr + 0;
         }
 
         return null;
+    }
+
+    private function applyFilter($val, string $filter) {
+        $filterName = strtolower(trim($filter));
+
+        switch ($filterName) {
+            case 'money':
+                if ($val === null || $val === '') return '0.00';
+                return is_numeric($val) ? number_format((float)$val, 2, '.', ',') : $val;
+
+            case 'number':
+                if ($val === null || $val === '') return '0';
+                return is_numeric($val) ? number_format((float)$val, 0, '.', ',') : $val;
+
+            case 'upper':
+                return strtoupper((string)$val);
+
+            case 'lower':
+                return strtolower((string)$val);
+
+            case 'date':
+                if (empty($val)) return '';
+                $ts = is_numeric($val) ? (int)$val : strtotime((string)$val);
+                return $ts ? date('d M, Y', $ts) : (string)$val;
+
+            case 'bangla':
+            case 'bn':
+                $en = ['0','1','2','3','4','5','6','7','8','9'];
+                $bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
+                return str_replace($en, $bn, (string)$val);
+
+            default:
+                return $val;
+        }
     }
 
     private function evaluateCondition(string $condition, array $context): bool {

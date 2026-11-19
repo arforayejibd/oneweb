@@ -1,11 +1,11 @@
 <?php
- 
+
 namespace OneWeb\Engine;
- 
+
 class OneWeb {
     private static array $config = [];
     private static ?string $rootDir = null;
- 
+
     public static function getRootDir(): string {
         if (self::$rootDir === null) {
             $normalizedPath = str_replace('\\', '/', __DIR__);
@@ -18,13 +18,13 @@ class OneWeb {
         }
         return self::$rootDir;
     }
- 
+
     public static function boot(array $config): void {
         self::$config = $config;
         Database::init($config['db'] ?? []);
         FormHandler::handlePostRequest();
     }
- 
+
     public static function render(string $viewPath, array $context = []): string {
         if (!file_exists($viewPath)) {
             return "<div style='color:red; font-family:sans-serif; padding:2rem;'>
@@ -32,19 +32,19 @@ class OneWeb {
                 <p>Template file not found: <strong>" . htmlspecialchars($viewPath) . "</strong></p>
             </div>";
         }
- 
+
         $viewsDir = self::$config['views_dir'] ?? (dirname($viewPath));
         $cacheDir = self::getRootDir() . '/oneweb/cache';
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0777, true);
         }
- 
+
         $fileMtime = filemtime($viewPath);
         $cacheKey = md5($viewPath . '_' . $fileMtime);
         $cacheFile = $cacheDir . '/' . $cacheKey . '.ast';
- 
+
         $debug = self::$config['debug'] ?? true;
- 
+
         if (!$debug && file_exists($cacheFile)) {
             $ast = unserialize(file_get_contents($cacheFile));
         } else {
@@ -55,38 +55,27 @@ class OneWeb {
                 @file_put_contents($cacheFile, serialize($ast), LOCK_EX);
             }
         }
- 
+
         $renderer = new Renderer($viewsDir);
         $output = $renderer->renderNodes($ast, $context);
- 
+
         return self::injectEngineAssets($output);
     }
- 
+
     private static function injectEngineAssets(string $html): string {
         if (strpos($html, 'cdn.tailwindcss.com') !== false) {
             return $html;
         }
- 
+
         $assets = "    <script src=\"https://cdn.tailwindcss.com\"></script>\n"
                 . "    <script>\n"
                 . "        tailwind.config = {\n"
-                . "            darkMode: 'class',\n"
                 . "            theme: {\n"
                 . "                extend: {\n"
                 . "                    fontFamily: {\n"
-                . "                        sans: ['Plus Jakarta Sans', 'sans-serif'],\n"
+                . "                        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],\n"
                 . "                        mono: ['Fira Code', 'monospace'],\n"
                 . "                    },\n"
-                . "                    colors: {\n"
-                . "                        brand: {\n"
-                . "                            50: '#eef2ff',\n"
-                . "                            100: '#e0e7ff',\n"
-                . "                            500: '#6366f1',\n"
-                . "                            600: '#4f46e5',\n"
-                . "                            700: '#4338ca',\n"
-                . "                            900: '#312e81',\n"
-                . "                        }\n"
-                . "                    }\n"
                 . "                }\n"
                 . "            }\n"
                 . "        };\n"
@@ -96,16 +85,9 @@ class OneWeb {
                 . "    <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n"
                 . "    <link href=\"https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n"
                 . "    <style>\n"
-                . "        body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #090d16; color: #f1f5f9; }\n"
-                . "        .glass-card { background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); }\n"
-                . "        .glass-card:hover { border-color: rgba(99, 102, 241, 0.4); box-shadow: 0 20px 40px -15px rgba(99, 102, 241, 0.15); }\n"
-                . "        .glow-orb { position: absolute; border-radius: 9999px; filter: blur(100px); pointer-events: none; opacity: 0.3; }\n"
-                . "        .text-gradient { background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #818cf8 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }\n"
-                . "        .text-gradient-primary { background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #f472b6 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }\n"
-                . "        html, body { max-width: 100vw; overflow-x: hidden; }\n"
-                . "        main { transition: opacity 0.2s ease; overflow-x: hidden; }\n"
+                . "        body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background-color: #ffffff; color: #0f172a; min-height: 100vh; }\n"
                 . "    </style>\n";
- 
+
         $spaScript = "<script>\n"
                    . "document.addEventListener('DOMContentLoaded', () => {\n"
                    . "    const pBar = document.createElement('div');\n"
@@ -128,6 +110,14 @@ class OneWeb {
                    . "                    currentMain.style.opacity = '0';\n"
                    . "                    setTimeout(() => {\n"
                    . "                        currentMain.innerHTML = newMain.innerHTML;\n"
+                   . "                        const scripts = currentMain.querySelectorAll('script');\n"
+                   . "                        scripts.forEach(s => {\n"
+                   . "                            const ns = document.createElement('script');\n"
+                   . "                            Array.from(s.attributes).forEach(a => ns.setAttribute(a.name, a.value));\n"
+                   . "                            ns.appendChild(document.createTextNode(s.innerHTML));\n"
+                   . "                            s.parentNode.replaceChild(ns, s);\n"
+                   . "                        });\n"
+                   . "                        document.dispatchEvent(new CustomEvent('oneweb:navigated'));\n"
                    . "                        currentMain.style.opacity = '1';\n"
                    . "                    }, 120);\n"
                    . "                }\n"
@@ -163,19 +153,19 @@ class OneWeb {
                    . "    });\n"
                    . "});\n"
                    . "</script>\n";
- 
+
         if (strpos($html, '</head>') !== false) {
             $html = str_replace('</head>', "{$assets}</head>", $html);
         } else {
             $html = $assets . $html;
         }
- 
+
         if (strpos($html, '</body>') !== false) {
             $html = str_replace('</body>', "{$spaScript}</body>", $html);
         } else {
             $html .= $spaScript;
         }
- 
+
         return $html;
     }
 }

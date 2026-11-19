@@ -1,45 +1,47 @@
     </main>
 
     <!-- Global Footer -->
-    <footer class="relative z-10 border-t border-slate-800/80 bg-[#090d16]/95 backdrop-blur-xl text-slate-400 py-12 md:py-16 mt-20 overflow-hidden w-full">
+    <footer class="border-t border-gray-200 bg-gray-50 text-gray-600 py-12 mt-20 w-full">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
-                <div class="space-y-4">
-                    <div class="flex items-center gap-3">
-                        <span class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/30">
-                            <i class="fa-solid fa-code text-sm"></i>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                <div class="space-y-3 md:col-span-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-sm shadow-sm">
+                            <i class="fa-solid fa-code"></i>
                         </span>
-                        <span class="text-xl font-bold text-white tracking-tight">OneWeb</span>
+                        <span class="text-xl font-bold text-gray-900 tracking-tight">OneWeb</span>
                     </div>
-                    <p class="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm">
-                        HTML-First Web Programming Language Engine. Empowering developers to query databases and save forms using pure HTML tags with zero backend boilerplate code.
+                    <p class="text-sm text-gray-500 leading-relaxed max-w-md">
+                        OneWeb is a lightweight, HTML-first dynamic web framework and template engine. Build database-driven applications with declarative HTML, automatic schema generation, and zero backend boilerplate.
                     </p>
                 </div>
 
                 <div>
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-widest mb-4">Quick Navigation</h4>
-                    <ul class="space-y-2.5 text-xs sm:text-sm">
-                        <li><a href="/" class="hover:text-indigo-400 transition-colors flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[10px] text-indigo-500"></i> Home</a></li>
-                        <li><a href="/tutorial" class="hover:text-indigo-400 transition-colors flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[10px] text-indigo-500"></i> Step-by-Step Tutorial</a></li>
-                        <li><a href="/docs" class="hover:text-indigo-400 transition-colors flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[10px] text-indigo-500"></i> Documentation</a></li>
-                        <li><a href="/products" class="hover:text-indigo-400 transition-colors flex items-center gap-2"><i class="fa-solid fa-chevron-right text-[10px] text-indigo-500"></i> Live Demo Application</a></li>
+                    <h4 class="text-xs font-semibold text-gray-900 uppercase tracking-wider mb-3">Resources</h4>
+                    <ul class="space-y-2 text-sm">
+                        <li><a href="/" class="hover:text-blue-600 transition-colors">Home</a></li>
+                        <li><a href="/#features" class="hover:text-blue-600 transition-colors">Features</a></li>
+                        <li><a href="/#demo" class="hover:text-blue-600 transition-colors">Interactive Demo</a></li>
+                        <li><a href="/docs" class="hover:text-blue-600 transition-colors">Documentation</a></li>
+                        <li><a href="/docs#quickstart" class="hover:text-blue-600 transition-colors">Quickstart Guide</a></li>
                     </ul>
                 </div>
 
                 <div>
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-widest mb-4">Engine Specifications</h4>
-                    <ul class="space-y-2.5 text-xs sm:text-sm">
-                        <li class="flex items-center gap-2.5 text-slate-300"><i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i> Pure HTML-First Directive Grammar</li>
-                        <li class="flex items-center gap-2.5 text-slate-300"><i class="fa-solid fa-circle-check text-emerald-400 text-xs"></i> MySQL / MariaDB / SQLite PDO Engine</li>
-                        <li class="flex items-center gap-2.5 text-slate-300"><i class="fa-solid fa-bolt text-amber-400 text-xs"></i> AST Compiled Template Caching (1-2ms)</li>
+                    <h4 class="text-xs font-semibold text-gray-900 uppercase tracking-wider mb-3">Core Pillars</h4>
+                    <ul class="space-y-2 text-sm text-gray-500">
+                        <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600 text-xs"></i> 100% HTML-First Syntax</li>
+                        <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600 text-xs"></i> Zero-Setup Auto-Schema Database</li>
+                        <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600 text-xs"></i> Built-in Pipe Filters &amp; Formatting</li>
+                        <li class="flex items-center gap-2"><i class="fa-solid fa-circle-check text-emerald-600 text-xs"></i> Parameterized PDO Security</li>
                     </ul>
                 </div>
             </div>
 
-            <div class="border-t border-slate-800/80 mt-10 md:mt-12 pt-6 md:pt-8 text-center text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <span class="text-[11px] sm:text-xs">© 2026 OneWeb Language Engine. Built with pure HTML-First principles.</span>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-800 text-slate-400 text-[11px] sm:text-xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Engine Active (v0.1)
+            <div class="border-t border-gray-200 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-4">
+                <span>&copy; 2026 OneWeb. Released under the open-source MIT License.</span>
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-gray-200 text-gray-700 font-medium">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Engine Active (v1.1)
                 </span>
             </div>
         </div>

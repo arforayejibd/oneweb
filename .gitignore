@@ -1,2 +1,4 @@
 oneweb/engine/cache/*
+oneweb/cache/*
+public/uploads/*
 !.gitignore

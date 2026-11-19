@@ -38,6 +38,29 @@ class FormHandler {
             }
         }
 
+        // Handle file and image uploads if present ($_FILES)
+        if (!empty($_FILES)) {
+            $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table ?: 'general');
+            $uploadBaseDir = OneWeb::getRootDir() . '/public/uploads/' . $tableClean;
+            if (!is_dir($uploadBaseDir)) {
+                @mkdir($uploadBaseDir, 0777, true);
+            }
+
+            foreach ($_FILES as $fileKey => $fileInfo) {
+                if (isset($fileInfo['error']) && $fileInfo['error'] === UPLOAD_ERR_OK && !empty($fileInfo['tmp_name'])) {
+                    $ext = strtolower(pathinfo($fileInfo['name'], PATHINFO_EXTENSION));
+                    $safeExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'pdf', 'doc', 'docx', 'txt', 'csv', 'zip'];
+                    if (in_array($ext, $safeExts, true)) {
+                        $newFilename = time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+                        $targetPath = $uploadBaseDir . '/' . $newFilename;
+                        if (@move_uploaded_file($fileInfo['tmp_name'], $targetPath)) {
+                            $data[$fileKey] = '/uploads/' . $tableClean . '/' . $newFilename;
+                        }
+                    }
+                }
+            }
+        }
+
         // Run validation engine if validate attribute is present
         if (!empty($validate) && !in_array(strtolower($action), ['delete', 'logout'])) {
             $valError = self::validatePayload($data, $validate);
@@ -53,9 +76,33 @@ class FormHandler {
             }
         }
 
+        // Auto-hash password field if present on insert or register
+        if (in_array(strtolower($action), ['insert', 'register']) && !empty($data['password'])) {
+            $data['password'] = password_hash($data['password'], PASSWORD_DEFAULT);
+        }
+
         switch (strtolower($action)) {
             case 'insert':
                 Database::insert($table, $data);
+                break;
+
+            case 'register':
+                if (empty($table)) $table = 'users';
+                $registered = Database::insert($table, $data);
+                if ($registered) {
+                    if (session_status() === PHP_SESSION_NONE) {
+                        @session_start();
+                    }
+                    $pdo = Database::getPdo();
+                    $lastId = $pdo->lastInsertId();
+                    if ($lastId) {
+                        $userStmt = $pdo->prepare("SELECT * FROM `" . preg_replace('/[^a-zA-Z0-9_]/', '', $table) . "` WHERE id = ?");
+                        $userStmt->execute([$lastId]);
+                        $_SESSION['user'] = $userStmt->fetch() ?: $data;
+                    } else {
+                        $_SESSION['user'] = $data;
+                    }
+                }
                 break;
 
             case 'update':
@@ -77,6 +124,25 @@ class FormHandler {
             case 'logout':
                 self::handleLogoutAction();
                 break;
+        }
+
+        // Set flash success message
+        if (session_status() === PHP_SESSION_NONE) {
+            @session_start();
+        }
+        $customSuccess = $_POST['_oneweb_success_message'] ?? null;
+        if ($customSuccess) {
+            $_SESSION['_oneweb_flash_success'] = $customSuccess;
+        } else {
+            $_SESSION['_oneweb_flash_success'] = match(strtolower($action)) {
+                'insert' => 'রেকর্ড সফলভাবে সংরক্ষিত হয়েছে!',
+                'register' => 'একাউন্ট সফলভাবে তৈরি হয়েছে!',
+                'update' => 'রেকর্ড সফলভাবে আপডেট করা হয়েছে!',
+                'delete' => 'রেকর্ড সফলভাবে মুছে ফেলা হয়েছে!',
+                'login' => 'সফলভাবে লগইন হয়েছে!',
+                'logout' => 'সফলভাবে লগআউট হয়েছে!',
+                default => 'সফলভাবে সম্পন্ন হয়েছে!'
+            };
         }
 
         // Normalize clean redirect URL

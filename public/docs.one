@@ -1,277 +1,490 @@
 @include "header"
 
 <one-container max-width="7xl">
-    <div class="py-12 relative z-10">
+    <div class="py-12">
         <!-- Documentation Header Banner -->
-        <div class="mb-14 text-center max-w-4xl mx-auto">
-            <one-badge variant="purple">Official Language Specification v0.2</one-badge>
+        <div class="mb-12 text-center max-w-4xl mx-auto">
+            <one-badge variant="purple">Official Reference Manual</one-badge>
             <div class="mt-4 mb-3">
-                <one-heading level="1">OneWeb Enterprise Specification & Developer Guide</one-heading>
+                <one-heading level="1">OneWeb Developer Reference Guide</one-heading>
             </div>
-            <p class="text-slate-400 text-base sm:text-lg leading-relaxed">
-                The complete developer reference manual for OneWeb (<code>.one</code>) — covering architecture, directives, validation, authentication, custom developer components, and zero-code database actions.
+            <p class="text-gray-600 text-base sm:text-lg leading-relaxed">
+                The complete developer manual for OneWeb (<code>.one</code>) — covering language directives, automatic schema generation, declarative forms, data filters, and built-in components.
             </p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
-            <!-- Sidebar Table of Contents Navigation -->
-            <div class="lg:col-span-1">
-                <div class="glass-card rounded-3xl p-5 sticky top-28 border border-slate-800 shadow-xl space-y-4">
+            <!-- Sidebar Table of Contents Navigation (Sticky Sidebar) -->
+            <aside class="lg:col-span-1">
+                <div style="position: sticky; top: 5rem;" class="sticky top-20 bg-white rounded-xl p-5 border border-gray-200 shadow-sm space-y-4 max-h-[calc(100vh-6rem)] overflow-y-auto">
                     <div>
-                        <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 px-3">Documentation Index</h4>
-                        <nav class="space-y-1 text-xs font-semibold">
-                            <a href="#section-1" class="flex items-center gap-2 px-3 py-2 rounded-xl text-indigo-400 bg-indigo-500/10 border border-indigo-500/20">
-                                <i class="fa-solid fa-compass text-indigo-400"></i> 1. Overview & Architecture
+                        <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 px-2">Table of Contents</h4>
+                        <nav id="docs-sidebar-nav" class="space-y-1 text-xs font-medium">
+                            <a href="#section-1" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-blue-600 bg-blue-50 font-semibold transition-colors">
+                                <i class="fa-solid fa-compass text-blue-500"></i> 1. Overview &amp; Structure
                             </a>
-                            <a href="#section-2" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-code text-purple-400"></i> 2. Directives Syntax Reference
+                            <a href="#section-2" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-calculator text-purple-500"></i> 2. Filters &amp; Arithmetic
                             </a>
-                            <a href="#section-3" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-user-lock text-emerald-400"></i> 3. Auth & Authorization
+                            <a href="#section-3" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-database text-emerald-500"></i> 3. Database Queries (@query)
                             </a>
-                            <a href="#section-4" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-paper-plane text-pink-400"></i> 4. Zero-Code Form Validation
+                            <a href="#section-4" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-paper-plane text-pink-500"></i> 4. Forms &amp; Auto-Schema
                             </a>
-                            <a href="#section-5" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-cubes text-amber-400"></i> 5. Developer Custom Components
+                            <a href="#section-5" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-cloud-arrow-up text-cyan-500"></i> 5. File &amp; Image Uploads
                             </a>
-                            <a href="#section-6" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-shield-halved text-rose-400"></i> 6. Security & Performance
+                            <a href="#section-6" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-user-shield text-amber-500"></i> 6. User Authentication
                             </a>
-                            <a href="#section-7" class="flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all">
-                                <i class="fa-solid fa-laptop-code text-cyan-400"></i> 7. Complete App Examples
+                            <a href="#section-7" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-cubes text-indigo-500"></i> 7. Built-in UI Components
+                            </a>
+                            <a href="#section-8" class="docs-nav-link flex items-center gap-2 px-3 py-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                                <i class="fa-solid fa-shield-halved text-rose-500"></i> 8. Security Architecture
                             </a>
                         </nav>
                     </div>
 
-                    <div class="pt-4 border-t border-slate-800/80 text-[11px] text-slate-500 space-y-1.5 px-2">
+                    <div class="pt-4 border-t border-gray-100 text-[11px] text-gray-500 space-y-1.5 px-2">
                         <div class="flex items-center justify-between">
-                            <span>Engine Version</span>
-                            <span class="text-indigo-400 font-mono font-bold">v0.2 Enterprise</span>
+                            <span>Framework Version</span>
+                            <span class="text-blue-600 font-mono font-bold">v1.1 Stable</span>
                         </div>
                         <div class="flex items-center justify-between">
-                            <span>AST Engine Status</span>
-                            <span class="text-emerald-400 font-semibold flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Active</span>
+                            <span>Design System</span>
+                            <span class="text-emerald-600 font-semibold flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Neutral Light
+                            </span>
                         </div>
                     </div>
                 </div>
-            </div>
+            </aside>
 
             <!-- Main Documentation Content -->
-            <div class="lg:col-span-3 space-y-12">
+            <div class="lg:col-span-3 space-y-8">
 
-                <!-- SECTION 1: Overview & Architecture -->
-                <section id="section-1" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-base">1</span>
+                <!-- SECTION 1: Overview & Structure -->
+                <section id="section-1" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm">1</span>
                         <div>
-                            <one-heading level="2">Overview & Engine Architecture</one-heading>
-                            <p class="text-xs text-slate-400">Understanding OneWeb execution engine and file layout</p>
+                            <one-heading level="2">Overview &amp; Directory Structure</one-heading>
+                            <p class="text-xs text-gray-500">Understanding OneWeb's HTML-First model and file layout</p>
                         </div>
                     </div>
 
-                    <p class="text-slate-300 text-sm leading-relaxed">
-                        <strong>OneWeb</strong> is an HTML-first web programming language and dynamic template engine. Designed with the core philosophy of zero backend boilerplate, OneWeb allows developers to write pure <code>.one</code> template files containing standard HTML5, block directives (<code>&#64;query</code>, <code>&#64;auth</code>, <code>&#64;foreach</code>), and custom engine component tags (<code>&lt;one-card&gt;</code>, <code>&lt;product-card&gt;</code>).
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        <strong>OneWeb</strong> is an HTML-first web framework and declarative template engine. It eliminates the need for separate controllers, models, and migrations by empowering you to declare database queries, actions, and layouts directly within standard <code>.one</code> files.
                     </p>
 
-                    <div class="space-y-3">
-                        <h4 class="text-sm font-bold text-white flex items-center gap-2">
-                            <i class="fa-solid fa-folder-tree text-indigo-400"></i> 1.1 Project Directory Structure
+                    <div class="space-y-2">
+                        <h4 class="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                            <i class="fa-solid fa-folder-tree text-blue-500"></i> 1.1 Project Structure
                         </h4>
-                        <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800 leading-relaxed">
-                            oneweb/<br>
-                            ├── public/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Developer template files (.one)<br>
-                            │ &nbsp;&nbsp;├── index.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Home view (http://example.com/)<br>
-                            │ &nbsp;&nbsp;├── products.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Catalog view (http://example.com/products)<br>
-                            │ &nbsp;&nbsp;├── components/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Custom Developer Components (product-card.one)<br>
-                            │ &nbsp;&nbsp;└── includes/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Reusable template partials (header.one, footer.one)<br>
-                            ├── oneweb/engine/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Core OneWeb Engine (Lexer, Parser, Renderer)<br>
-                            └── db.json &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Database configuration file (Optional)
+                        <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed">
+                            my-project/<br>
+                            ├── public/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Public web root (File-based routes resolve here)<br>
+                            │ &nbsp;&nbsp;├── index.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Resolves to /<br>
+                            │ &nbsp;&nbsp;├── docs.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Resolves to /docs<br>
+                            │ &nbsp;&nbsp;├── uploads/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Auto-created file and image upload storage<br>
+                            │ &nbsp;&nbsp;└── includes/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Shared template partials (header.one, footer.one)<br>
+                            ├── oneweb/engine/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Core Engine (Lexer, Parser, Renderer, Database)<br>
+                            ├── config.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Database connection configuration<br>
+                            └── oneweb.sqlite &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Embedded SQLite database file
                         </div>
                     </div>
                 </section>
 
-                <!-- SECTION 2: Template Directives Syntax Reference -->
-                <section id="section-2" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center font-bold text-base">2</span>
+                <!-- SECTION 2: Filters & Arithmetic -->
+                <section id="section-2" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold text-sm">2</span>
                         <div>
-                            <one-heading level="2">Directives Syntax Reference</one-heading>
-                            <p class="text-xs text-slate-400">Interpolation, database queries, collection loops, and conditionals</p>
+                            <one-heading level="2">Variables, Filters &amp; Arithmetic</one-heading>
+                            <p class="text-xs text-gray-500">Interpolation, mathematical calculations, and value formatting</p>
                         </div>
                     </div>
 
-                    <div class="space-y-3">
-                        <h4 class="text-base font-bold text-white flex items-center gap-2">
-                            <i class="fa-solid fa-brackets-curly text-indigo-400"></i> 2.1 Variable Interpolation &#123;&#123; ... &#125;&#125;
-                        </h4>
-                        <p class="text-slate-400 text-xs leading-relaxed">
-                            Use double curly braces <code>&#123;&#123; variable &#125;&#125;</code> to evaluate context variables or object dot-notation properties. Output is automatically sanitized against XSS vulnerabilities.
-                        </p>
-                        <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                            &lt;h1&gt;Welcome, &#123;&#123; user_name &#125;&#125;!&lt;/h1&gt;<br>
-                            &lt;p&gt;Item: &#123;&#123; product.name &#125;&#125; — Price: ৳&#123;&#123; product.price &#125;&#125;&lt;/p&gt;
-                        </div>
-                    </div>
-
-                    <div class="space-y-3 pt-4 border-t border-slate-800/80">
-                        <h4 class="text-base font-bold text-white flex items-center gap-2">
-                            <i class="fa-solid fa-database text-purple-400"></i> 2.2 Data Fetching Directive (&#64;query)
-                        </h4>
-                        <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                            <span class="text-purple-400 font-bold">&#64;query</span> my_products <span class="text-purple-400 font-bold">from</span> products <span class="text-purple-400 font-bold">where</span> price > 500 <span class="text-purple-400 font-bold">order by</span> id <span class="text-purple-400 font-bold">desc</span> <span class="text-purple-400 font-bold">limit</span> 6<br>
-                            <span class="text-purple-400 font-bold">&#64;endquery</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- SECTION 3: Auth & Authorization Directives -->
-                <section id="section-3" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-base">3</span>
-                        <div>
-                            <one-heading level="2">Language-Level Auth & Authorization (&#64;auth / &#64;guest)</one-heading>
-                            <p class="text-xs text-slate-400">Conditionally render blocks for logged-in users and guests</p>
-                        </div>
-                    </div>
-
-                    <p class="text-slate-300 text-sm leading-relaxed">
-                        OneWeb includes native authentication directives. Use <code>&#64;auth</code> to display content exclusively to logged-in users and <code>&#64;guest</code> for visitors:
-                    </p>
-
-                    <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                        <span class="text-purple-400 font-bold">&#64;auth</span><br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">p</span>&gt;Welcome back, &#123;&#123; auth.user.name &#125;&#125;!&lt;/<span class="text-amber-400">p</span>&gt;<br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-button</span> <span class="text-indigo-300">href</span>=<span class="text-emerald-300">"/logout"</span> <span class="text-indigo-300">variant</span>=<span class="text-emerald-300">"outline"</span>&gt;Logout&lt;/<span class="text-amber-400">one-button</span>&gt;<br>
-                        <span class="text-purple-400 font-bold">&#64;endauth</span><br><br>
-
-                        <span class="text-purple-400 font-bold">&#64;guest</span><br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-button</span> <span class="text-indigo-300">href</span>=<span class="text-emerald-300">"/login"</span> <span class="text-indigo-300">variant</span>=<span class="text-emerald-300">"primary"</span>&gt;Login to Account&lt;/<span class="text-amber-400">one-button</span>&gt;<br>
-                        <span class="text-purple-400 font-bold">&#64;endguest</span>
-                    </div>
-                </section>
-
-                <!-- SECTION 4: Zero-Code Form Validation -->
-                <section id="section-4" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-400 flex items-center justify-center font-bold text-base">4</span>
-                        <div>
-                            <one-heading level="2">Declarative Form Validation (validate="...")</one-heading>
-                            <p class="text-xs text-slate-400">Enforcing input validation rules before database execution</p>
-                        </div>
-                    </div>
-
-                    <p class="text-slate-300 text-sm leading-relaxed">
-                        Annotate forms with <code>validate="field|rule1|rule2;field2|rule"</code>. Supported rules include <code>required</code>, <code>min:N</code>, <code>numeric</code>, and <code>email</code>.
-                    </p>
-
-                    <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                        &lt;<span class="text-rose-400">form</span> <span class="text-purple-400 font-bold">&#64;insert</span>=<span class="text-emerald-300">"products"</span> <span class="text-indigo-300">validate</span>=<span class="text-emerald-300">"name|required|min:3;price|required|numeric"</span> <span class="text-indigo-300">redirect</span>=<span class="text-emerald-300">"/products"</span>&gt;<br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-input</span> <span class="text-indigo-300">name</span>=<span class="text-emerald-300">"name"</span> <span class="text-indigo-300">label</span>=<span class="text-emerald-300">"Product Name"</span> /&gt;<br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-input</span> <span class="text-indigo-300">name</span>=<span class="text-emerald-300">"price"</span> <span class="text-indigo-300">label</span>=<span class="text-emerald-300">"Price (৳)"</span> /&gt;<br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-button</span> <span class="text-indigo-300">type</span>=<span class="text-emerald-300">"submit"</span>&gt;Save Product&lt;/<span class="text-amber-400">one-button</span>&gt;<br>
-                        &lt;/<span class="text-rose-400">form</span>&gt;
-                    </div>
-                </section>
-
-                <!-- SECTION 5: Developer Custom Components -->
-                <section id="section-5" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center font-bold text-base">5</span>
-                        <div>
-                            <one-heading level="2">Developer Custom Components (public/components/*.one)</one-heading>
-                            <p class="text-xs text-slate-400">Creating custom reusable component tags</p>
-                        </div>
-                    </div>
-
-                    <p class="text-slate-300 text-sm leading-relaxed">
-                        Create custom component files inside <code>public/components/product-card.one</code> and invoke them as custom tags <code>&lt;product-card /&gt;</code> anywhere:
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        Use double curly braces <code>&#123;&#123; variable &#125;&#125;</code> to evaluate variables and expressions. Output is automatically sanitized against XSS attacks.
                     </p>
 
                     <div class="space-y-3">
-                        <h4 class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step A: Create public/components/product-card.one</h4>
-                        <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                            &lt;div class="glass-card p-6 rounded-3xl"&gt;<br>
-                            &nbsp;&nbsp;&lt;h3&gt;&#123;&#123; title &#125;&#125;&lt;/h3&gt;<br>
-                            &nbsp;&nbsp;&lt;span&gt;৳&#123;&#123; price &#125;&#125;&lt;/span&gt;<br>
-                            &nbsp;&nbsp;&lt;div&gt;&#123;&#123; slot &#125;&#125;&lt;/div&gt;<br>
-                            &lt;/div&gt;
+                        <h4 class="text-sm font-semibold text-gray-900">Supported Pipe Filters</h4>
+                        <div class="overflow-x-auto rounded-lg border border-gray-200">
+                            <table class="min-w-full divide-y divide-gray-200 text-xs">
+                                <thead class="bg-gray-50 text-gray-700 font-semibold">
+                                    <tr>
+                                        <th class="px-4 py-2.5 text-left">Filter</th>
+                                        <th class="px-4 py-2.5 text-left">Syntax Example</th>
+                                        <th class="px-4 py-2.5 text-left">Formatted Result</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100 text-gray-700 font-mono">
+                                    <tr>
+                                        <td class="px-4 py-2 text-purple-700 font-bold">| money</td>
+                                        <td class="px-4 py-2">&#123;&#123; 2000000 | money &#125;&#125;</td>
+                                        <td class="px-4 py-2 text-emerald-700 font-bold">2,000,000.00</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="px-4 py-2 text-purple-700 font-bold">| number</td>
+                                        <td class="px-4 py-2">&#123;&#123; 39891 | number &#125;&#125;</td>
+                                        <td class="px-4 py-2 font-bold">39,891</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="px-4 py-2 text-purple-700 font-bold">| date</td>
+                                        <td class="px-4 py-2">&#123;&#123; created_at | date &#125;&#125;</td>
+                                        <td class="px-4 py-2">19 Nov, 2026</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="px-4 py-2 text-purple-700 font-bold">| upper</td>
+                                        <td class="px-4 py-2">&#123;&#123; "active" | upper &#125;&#125;</td>
+                                        <td class="px-4 py-2">ACTIVE</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
-                    <div class="space-y-3">
-                        <h4 class="text-xs font-bold text-purple-400 uppercase tracking-wider">Step B: Use tag in any template</h4>
-                        <div class="bg-[#070a12] text-slate-300 rounded-2xl p-5 font-mono text-xs shadow-inner border border-slate-800">
-                            &lt;<span class="text-amber-400">product-card</span> <span class="text-indigo-300">title</span>=<span class="text-emerald-300">"Wireless Headphones"</span> <span class="text-indigo-300">price</span>=<span class="text-emerald-300">"3500"</span>&gt;<br>
-                            &nbsp;&nbsp;Active Noise Cancelling Headphones.<br>
-                            &lt;/<span class="text-amber-400">product-card</span>&gt;
+                    <div class="space-y-2 pt-3 border-t border-gray-100">
+                        <h4 class="text-sm font-semibold text-gray-900">Inline Mathematical Expressions</h4>
+                        <p class="text-gray-600 text-xs">Calculate balances, totals, and arithmetic directly in your templates:</p>
+                        <div class="bg-gray-50 rounded-lg p-3.5 font-mono text-xs border border-gray-200">
+                            Total Balance: &#123;&#123; balance - debit | money &#125;&#125;<br>
+                            Subtotal: &#123;&#123; price * quantity | money &#125;&#125;<br>
+                            Collection Sum: &#123;&#123; transactions.sum('amount') | money &#125;&#125;
                         </div>
                     </div>
                 </section>
 
-                <!-- SECTION 6: Security & Performance -->
-                <section id="section-6" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center font-bold text-base">6</span>
+                <!-- SECTION 3: Database Queries -->
+                <section id="section-3" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">3</span>
                         <div>
-                            <one-heading level="2">Security Architecture & Performance</one-heading>
-                            <p class="text-xs text-slate-400">Built-in protections and AST caching architecture</p>
+                            <one-heading level="2">Declarative Database Queries (&#64;query)</one-heading>
+                            <p class="text-xs text-gray-500">Fetching records from SQLite or MySQL directly inside HTML</p>
+                        </div>
+                    </div>
+
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        Fetch records without writing SQL connection strings. Use <code>&#64;query</code> to retrieve records into template context, and <code>&#64;foreach</code> to iterate:
+                    </p>
+
+                    <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed">
+                        <span class="text-purple-600 font-bold">&#64;query</span> products <span class="text-purple-600 font-bold">from</span> products <span class="text-purple-600 font-bold">where</span> status = "active" <span class="text-purple-600 font-bold">order by</span> id <span class="text-purple-600 font-bold">desc</span> <span class="text-purple-600 font-bold">limit</span> 10<br>
+                        <span class="text-purple-600 font-bold">&#64;endquery</span><br><br>
+
+                        &lt;<span class="text-blue-600">div class="grid grid-cols-3 gap-4"</span>&gt;<br>
+                        &nbsp;&nbsp;<span class="text-purple-600 font-bold">&#64;foreach</span> products <span class="text-purple-600 font-bold">as</span> item<br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-blue-600">div class="border p-4 rounded-lg"</span>&gt;<br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-blue-600">h3</span>&gt;&#123;&#123; item.title &#125;&#125;&lt;/<span class="text-blue-600">h3</span>&gt;<br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-blue-600">p class="font-mono text-emerald-600 font-bold"</span>&gt;&#123;&#123; item.price | money &#125;&#125;&lt;/<span class="text-blue-600">p</span>&gt;<br>
+                        &nbsp;&nbsp;&nbsp;&nbsp;&lt;/<span class="text-blue-600">div</span>&gt;<br>
+                        &nbsp;&nbsp;<span class="text-purple-600 font-bold">&#64;endforeach</span><br>
+                        &lt;/<span class="text-blue-600">div</span>&gt;
+                    </div>
+                </section>
+
+                <!-- SECTION 4: Forms & Auto-Schema -->
+                <section id="section-4" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-pink-50 text-pink-600 flex items-center justify-center font-bold text-sm">4</span>
+                        <div>
+                            <one-heading level="2">Declarative Forms &amp; Auto-Schema</one-heading>
+                            <p class="text-xs text-gray-500">Insert, update, and delete database records with zero manual migrations</p>
+                        </div>
+                    </div>
+
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        Add <code>&#64;insert="table"</code> directly to any standard HTML form. OneWeb automatically creates the database table and columns if they do not exist:
+                    </p>
+
+                    <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed">
+                        &lt;<span class="text-blue-600">form</span> <span class="text-purple-600 font-bold">&#64;insert</span>=<span class="text-emerald-700">"transactions"</span> <span class="text-gray-600">redirect</span>=<span class="text-emerald-700">"/"</span>&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">one-input</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"description"</span> <span class="text-gray-600">label</span>=<span class="text-emerald-700">"Description"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">one-input</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"amount"</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"number"</span> <span class="text-gray-600">label</span>=<span class="text-emerald-700">"Amount"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">one-button</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"submit"</span>&gt;Save Record&lt;/<span class="text-blue-600">one-button</span>&gt;<br>
+                        &lt;/<span class="text-blue-600">form</span>&gt;
+                    </div>
+
+                    <div class="pt-2 text-xs text-gray-600 space-y-1">
+                        <div><strong>Update:</strong> <code>&lt;form &#64;update="products" where="id = &#123;&#123; item.id &#125;&#125;"&gt;</code></div>
+                        <div><strong>Delete:</strong> <code>&lt;form &#64;delete="products" where="id = &#123;&#123; item.id &#125;&#125;"&gt;</code></div>
+                    </div>
+                </section>
+
+                <!-- SECTION 5: File Uploads -->
+                <section id="section-5" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold text-sm">5</span>
+                        <div>
+                            <one-heading level="2">Instant File &amp; Image Uploads</one-heading>
+                            <p class="text-xs text-gray-500">Handle multipart uploads with zero backend code</p>
+                        </div>
+                    </div>
+
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        Add <code>enctype="multipart/form-data"</code> to your form. OneWeb automatically validates extensions, generates unique filenames, saves files to <code>public/uploads/{table}/</code>, and stores the web path in your database:
+                    </p>
+
+                    <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed">
+                        &lt;<span class="text-blue-600">form</span> <span class="text-purple-600 font-bold">&#64;insert</span>=<span class="text-emerald-700">"products"</span> <span class="text-gray-600">enctype</span>=<span class="text-emerald-700">"multipart/form-data"</span> <span class="text-gray-600">redirect</span>=<span class="text-emerald-700">"/products"</span>&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">one-input</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"title"</span> <span class="text-gray-600">label</span>=<span class="text-emerald-700">"Product Name"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">input</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"file"</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"photo"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                        &nbsp;&nbsp;&lt;<span class="text-blue-600">one-button</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"submit"</span>&gt;Upload Product&lt;/<span class="text-blue-600">one-button</span>&gt;<br>
+                        &lt;/<span class="text-blue-600">form</span>&gt;
+                    </div>
+                </section>
+
+                <!-- SECTION 6: Authentication -->
+                <section id="section-6" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">6</span>
+                        <div>
+                            <one-heading level="2">Declarative User Authentication</one-heading>
+                            <p class="text-xs text-gray-500">Secure user registration, password hashing, and session management</p>
+                        </div>
+                    </div>
+
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        Authenticate users and enforce security with built-in directives. Passwords are automatically hashed:
+                    </p>
+
+                    <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed space-y-3">
+                        <div>
+                            <span class="text-gray-500">// User Registration with automatic password hashing:</span><br>
+                            &lt;<span class="text-blue-600">form</span> <span class="text-purple-600 font-bold">&#64;register</span>=<span class="text-emerald-700">"users"</span> <span class="text-gray-600">redirect</span>=<span class="text-emerald-700">"/"</span>&gt;<br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">one-input</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"email"</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"email"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">one-input</span> <span class="text-gray-600">name</span>=<span class="text-emerald-700">"password"</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"password"</span> <span class="text-purple-600">required</span> /&gt;<br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">one-button</span> <span class="text-gray-600">type</span>=<span class="text-emerald-700">"submit"</span>&gt;Register&lt;/<span class="text-blue-600">one-button</span>&gt;<br>
+                            &lt;/<span class="text-blue-600">form</span>&gt;
+                        </div>
+
+                        <div class="pt-2 border-t border-gray-200">
+                            <span class="text-gray-500">// Conditional display based on authentication:</span><br>
+                            <span class="text-purple-600 font-bold">&#64;auth</span><br>
+                            &nbsp;&nbsp;Welcome back, &#123;&#123; auth.user.email &#125;&#125;!<br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">form</span> <span class="text-purple-600 font-bold">&#64;logout</span> <span class="text-gray-600">redirect</span>=<span class="text-emerald-700">"/"</span>&gt;&lt;<span class="text-blue-600">button</span>&gt;Logout&lt;/<span class="text-blue-600">button</span>&gt;&lt;/<span class="text-blue-600">form</span>&gt;<br>
+                            <span class="text-purple-600 font-bold">&#64;endauth</span><br>
+                            <span class="text-purple-600 font-bold">&#64;guest</span><br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">a</span> <span class="text-gray-600">href</span>=<span class="text-emerald-700">"/login"</span>&gt;Login to continue&lt;/<span class="text-blue-600">a</span>&gt;<br>
+                            <span class="text-purple-600 font-bold">&#64;endguest</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- SECTION 7: UI Components -->
+                <section id="section-7" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">7</span>
+                        <div>
+                            <one-heading level="2">Built-in UI Component Library</one-heading>
+                            <p class="text-xs text-gray-500">Ready-to-use HTML component tags with complete styling flexibility</p>
+                        </div>
+                    </div>
+
+                    <p class="text-gray-700 text-sm leading-relaxed">
+                        OneWeb includes high-utility UI component tags out of the box. Every component accepts custom styling via standard <code>class="..."</code>:
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-table from="table" /&gt;</span><br>
+                            Renders a responsive, formatted data table directly from your database.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-toast /&gt;</span><br>
+                            Floating notifications for form success and error messages with auto-dismiss.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-card&gt;</span><br>
+                            Clean content card with optional title, price, and badge slots.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-button&gt;</span><br>
+                            Clean buttons supporting primary, secondary, outline, and danger variants.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-input&gt;</span><br>
+                            Form input wrapper with automatic label and validation feedback.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-badge&gt;</span><br>
+                            Pill badges for status indicators (success, warning, info, danger).
+                        </div>
+                    </div>
+                </section>
+
+                <!-- SECTION 8: Security Architecture -->
+                <section id="section-8" class="scroll-mt-24 bg-white rounded-xl p-8 border border-gray-200 shadow-sm space-y-5">
+                    <div class="flex items-center gap-3 border-b border-gray-100 pb-4">
+                        <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold text-sm">8</span>
+                        <div>
+                            <one-heading level="2">Security Architecture &amp; Protection</one-heading>
+                            <p class="text-xs text-gray-500">Enterprise security embedded directly into the compiler runtime</p>
                         </div>
                     </div>
 
                     <one-grid cols="2" gap="4">
-                        <one-card title="PDO SQL Injection Immunity" badge="Security" badge-variant="success">
-                            All <code>&#64;query</code>, <code>&#64;insert</code>, and <code>&#64;update</code> directives use PDO prepared statements with bound parameters, preventing SQL injection attacks completely.
+                        <one-card title="PDO SQL Injection Immunity" badge="SQL" badge-variant="success">
+                            All database directives utilize parameterized PDO statements with strict token validation, shielding your application against SQL injection attacks.
                         </one-card>
-                        <one-card title="HMAC SHA-256 CSRF Signatures" badge="Security" badge-variant="purple">
-                            Form actions automatically inject HMAC SHA-256 signatures derived from secret engine keys to prevent Cross-Site Request Forgery (CSRF).
+                        <one-card title="HMAC SHA-256 CSRF Signatures" badge="CSRF" badge-variant="purple">
+                            Every generated form injects an HMAC SHA-256 cryptographic signature derived from secret session keys to prevent Cross-Site Request Forgery.
                         </one-card>
                     </one-grid>
-                </section>
-
-                <!-- SECTION 7: Complete Application Examples -->
-                <section id="section-7" class="glass-card rounded-3xl p-8 border border-slate-800 shadow-xl space-y-6">
-                    <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
-                        <span class="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center font-bold text-base">7</span>
-                        <div>
-                            <one-heading level="2">Complete Application Code Example</one-heading>
-                            <p class="text-xs text-slate-400">Full 1-file production store application written in OneWeb</p>
-                        </div>
-                    </div>
-
-                    <div class="bg-[#070a12] text-slate-300 rounded-2xl p-6 font-mono text-xs shadow-inner border border-slate-800 leading-relaxed overflow-x-auto">
-                        <span class="text-purple-400 font-bold">&#64;include</span> <span class="text-emerald-300">"header"</span><br><br>
-
-                        &lt;<span class="text-amber-400">one-container</span> <span class="text-indigo-300">max-width</span>=<span class="text-emerald-300">"7xl"</span>&gt;<br>
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-heading</span> <span class="text-indigo-300">level</span>=<span class="text-emerald-300">"1"</span>&gt;My Store Catalog&lt;/<span class="text-amber-400">one-heading</span>&gt;<br><br>
-
-                        &nbsp;&nbsp;&lt;<span class="text-rose-400">form</span> <span class="text-purple-400 font-bold">&#64;insert</span>=<span class="text-emerald-300">"products"</span> <span class="text-indigo-300">validate</span>=<span class="text-emerald-300">"name|required|min:3;price|required|numeric"</span> <span class="text-indigo-300">redirect</span>=<span class="text-emerald-300">"/products"</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-amber-400">one-input</span> <span class="text-indigo-300">name</span>=<span class="text-emerald-300">"name"</span> <span class="text-indigo-300">label</span>=<span class="text-emerald-300">"Product Name"</span> <span class="text-indigo-300">required</span> /&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-amber-400">one-input</span> <span class="text-indigo-300">name</span>=<span class="text-emerald-300">"price"</span> <span class="text-indigo-300">label</span>=<span class="text-emerald-300">"Price (৳)"</span> <span class="text-indigo-300">required</span> /&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-amber-400">one-button</span> <span class="text-indigo-300">type</span>=<span class="text-emerald-300">"submit"</span>&gt;Add Product&lt;/<span class="text-amber-400">one-button</span>&gt;<br>
-                        &nbsp;&nbsp;&lt;/<span class="text-rose-400">form</span>&gt;<br><br>
-
-                        &nbsp;&nbsp;<span class="text-purple-400 font-bold">&#64;query</span> products <span class="text-purple-400 font-bold">from</span> products <span class="text-purple-400 font-bold">order by</span> id <span class="text-purple-400 font-bold">desc</span><br>
-                        &nbsp;&nbsp;<span class="text-purple-400 font-bold">&#64;endquery</span><br><br>
-
-                        &nbsp;&nbsp;&lt;<span class="text-amber-400">one-grid</span> <span class="text-indigo-300">cols</span>=<span class="text-emerald-300">"3"</span> <span class="text-indigo-300">gap</span>=<span class="text-emerald-300">"6"</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;<span class="text-purple-400 font-bold">&#64;foreach</span> products <span class="text-purple-400 font-bold">as</span> product<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-amber-400">product-card</span> <span class="text-indigo-300">id</span>=<span class="text-emerald-300">"&#123;&#123; product.id &#125;&#125;"</span> <span class="text-indigo-300">title</span>=<span class="text-emerald-300">"&#123;&#123; product.name &#125;&#125;"</span> <span class="text-indigo-300">price</span>=<span class="text-emerald-300">"&#123;&#123; product.price &#125;&#125;"</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-rose-400">form</span> <span class="text-purple-400 font-bold">&#64;delete</span>=<span class="text-emerald-300">"products"</span> <span class="text-indigo-300">where</span>=<span class="text-emerald-300">"id = &#123;&#123; product.id &#125;&#125;"</span> <span class="text-indigo-300">redirect</span>=<span class="text-emerald-300">"/products"</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;<span class="text-amber-400">one-button</span> <span class="text-indigo-300">type</span>=<span class="text-emerald-300">"submit"</span> <span class="text-indigo-300">variant</span>=<span class="text-emerald-300">"danger"</span>&gt;Delete&lt;/<span class="text-amber-400">one-button</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;/<span class="text-rose-400">form</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;/<span class="text-amber-400">product-card</span>&gt;<br>
-                        &nbsp;&nbsp;&nbsp;&nbsp;<span class="text-purple-400 font-bold">&#64;endforeach</span><br>
-                        &nbsp;&nbsp;&lt;/<span class="text-amber-400">one-grid</span>&gt;<br>
-                        &lt;/<span class="text-amber-400">one-container</span>&gt;<br><br>
-
-                        <span class="text-purple-400 font-bold">&#64;include</span> <span class="text-emerald-300">"footer"</span>
-                    </div>
                 </section>
 
             </div>
         </div>
     </div>
 </one-container>
+
+<!-- Client-side ScrollSpy & Active Tab Tracker Script -->
+<script>
+(function() {
+    function initDocsScrollSpy() {
+        const navLinks = Array.from(document.querySelectorAll('.docs-nav-link'));
+        const sections = Array.from(document.querySelectorAll('section[id^="section-"]'));
+        if (!navLinks.length || !sections.length) return;
+
+        const activeClasses = ['text-blue-600', 'bg-blue-50', 'font-semibold'];
+        const inactiveClasses = ['text-gray-700', 'hover:bg-gray-100'];
+
+        let currentActiveId = null;
+        let isLocked = false;
+        let lockTimer = null;
+
+        function activate(targetId) {
+            if (!targetId || targetId === currentActiveId) return;
+            currentActiveId = targetId;
+
+            navLinks.forEach(link => {
+                const href = (link.getAttribute('href') || '').replace('#', '');
+                if (href === targetId) {
+                    link.classList.remove(...inactiveClasses);
+                    link.classList.add(...activeClasses);
+                } else {
+                    link.classList.remove(...activeClasses);
+                    link.classList.add(...inactiveClasses);
+                }
+            });
+        }
+
+        function lockFor(ms) {
+            isLocked = true;
+            clearTimeout(lockTimer);
+            lockTimer = setTimeout(() => {
+                isLocked = false;
+            }, ms || 800);
+        }
+
+        function checkActiveSection() {
+            if (isLocked) return;
+
+            // 1. If at or near bottom of page, activate the last section (section-8)
+            const scrollBottom = window.innerHeight + window.scrollY;
+            const docHeight = Math.max(
+                document.body.scrollHeight,
+                document.documentElement.scrollHeight,
+                document.body.offsetHeight,
+                document.documentElement.offsetHeight
+            );
+
+            if (scrollBottom >= docHeight - 80) {
+                activate(sections[sections.length - 1].id);
+                return;
+            }
+
+            // 2. If at top of page, activate first section
+            if (window.scrollY < 80) {
+                activate(sections[0].id);
+                return;
+            }
+
+            // 3. Scan sections by viewport coordinates
+            const triggerY = 150;
+            let matched = null;
+
+            for (let i = 0; i < sections.length; i++) {
+                const rect = sections[i].getBoundingClientRect();
+                if (rect.top <= triggerY && rect.bottom > triggerY) {
+                    matched = sections[i].id;
+                    break;
+                }
+            }
+
+            if (!matched) {
+                let minDiff = Infinity;
+                for (let i = 0; i < sections.length; i++) {
+                    const rect = sections[i].getBoundingClientRect();
+                    if (rect.top <= triggerY) {
+                        const diff = Math.abs(triggerY - rect.top);
+                        if (diff < minDiff) {
+                            minDiff = diff;
+                            matched = sections[i].id;
+                        }
+                    }
+                }
+            }
+
+            if (matched) {
+                activate(matched);
+            }
+        }
+
+        // Click handler on sidebar links
+        navLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                const targetId = (link.getAttribute('href') || '').replace('#', '');
+                if (targetId && document.getElementById(targetId)) {
+                    activate(targetId);
+                    lockFor(1000);
+                }
+            });
+        });
+
+        // Hash synchronization
+        function syncHash() {
+            const hash = window.location.hash ? window.location.hash.replace('#', '') : null;
+            if (hash && document.getElementById(hash)) {
+                activate(hash);
+                lockFor(1200);
+            } else {
+                checkActiveSection();
+            }
+        }
+
+        // Scroll listener with RAF throttle
+        let ticking = false;
+        window.addEventListener('scroll', () => {
+            if (!ticking) {
+                window.requestAnimationFrame(() => {
+                    checkActiveSection();
+                    ticking = false;
+                });
+                ticking = true;
+            }
+        }, { passive: true });
+
+        window.addEventListener('hashchange', syncHash);
+
+        // Run hash check on load & small delay to handle browser auto-scroll
+        syncHash();
+        setTimeout(syncHash, 150);
+        setTimeout(syncHash, 400);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDocsScrollSpy);
+    } else {
+        initDocsScrollSpy();
+    }
+    document.addEventListener('oneweb:navigated', initDocsScrollSpy);
+})();
+</script>
 
 @include "footer"
