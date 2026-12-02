@@ -10,7 +10,7 @@ class ComponentRegistry
         $known = [
             'container', 'grid', 'card', 'button', 'badge',
             'heading', 'alert', 'input', 'textarea', 'select',
-            'form', 'table', 'pagination', 'modal', 'toast', 'flash'
+            'form', 'table', 'pagination', 'modal', 'counter', 'qty', 'toast', 'flash'
         ];
         return in_array($clean, $known, true);
     }
@@ -385,6 +385,46 @@ class ComponentRegistry
                      . "    <div>{$childrenHtml}</div>\n"
                      . "  </div>\n"
                      . "</div>";
+
+            case 'counter':
+            case 'qty':
+                $rawName = (string)($attributes['name'] ?? '');
+                $label = isset($attributes['label']) ? htmlspecialchars((string)$attributes['label'], ENT_QUOTES, 'UTF-8') : null;
+                $minVal = is_numeric($attributes['min'] ?? null) ? ($attributes['min'] + 0) : 0;
+                $maxVal = is_numeric($attributes['max'] ?? null) ? ($attributes['max'] + 0) : null;
+                $stepVal = is_numeric($attributes['step'] ?? null) ? max(0.01, ($attributes['step'] + 0)) : 1;
+
+                $rawInit = $attributes['value'] ?? ($rawName !== '' ? ($context['old'][$rawName] ?? 1) : 1);
+                $initVal = is_numeric($rawInit) ? ($rawInit + 0) : 1;
+
+                $bindVar = !empty($attributes['bind']) ? preg_replace('/[^a-zA-Z0-9_]/', '', (string)$attributes['bind']) : '';
+                $var = $bindVar !== '' ? $bindVar : 'v';
+                $stateAttr = $bindVar !== '' ? '' : " one-state=\"{$var}: {$initVal}\"";
+
+                $decClick = "{$var} = Math.max({$minVal}, Number(({$var} - {$stepVal}).toFixed(4)))";
+                $incClick = $maxVal !== null
+                    ? "{$var} = Math.min({$maxVal}, Number(({$var} + {$stepVal}).toFixed(4)))"
+                    : "{$var} = Number(({$var} + {$stepVal}).toFixed(4))";
+                $maxDisabledAttr = $maxVal !== null ? " one-disabled=\"{$var} >= {$maxVal}\"" : '';
+
+                $stepper = "<div class=\"inline-flex items-center rounded-xl border border-gray-300 bg-white shadow-sm overflow-hidden select-none {$customClass}\"{$stateAttr} role=\"group\" aria-label=\"Quantity selector\">\n"
+                         . "  <button type=\"button\" one-click=\"{$decClick}\" one-disabled=\"{$var} <= {$minVal}\" aria-label=\"Decrease quantity\" class=\"w-12 h-11 flex items-center justify-center text-lg font-bold text-gray-700 bg-gray-50 hover:bg-gray-100 border-r border-gray-300 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed\">&minus;</button>\n"
+                         . "  <span one-text=\"{$var}\" aria-live=\"polite\" class=\"min-w-[3.5rem] h-11 px-3 flex items-center justify-center text-base font-extrabold font-mono text-gray-900 bg-white\">{$initVal}</span>\n"
+                         . "  <button type=\"button\" one-click=\"{$incClick}\"{$maxDisabledAttr} aria-label=\"Increase quantity\" class=\"w-12 h-11 flex items-center justify-center text-lg font-bold text-white bg-blue-600 hover:bg-blue-700 border-l border-blue-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed\">+</button>\n";
+
+                if ($rawName !== '') {
+                    $escapedName = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
+                    $stepper .= "  <input type=\"hidden\" name=\"{$escapedName}\" one-value=\"{$var}\" value=\"{$initVal}\">\n";
+                }
+                $stepper .= "</div>";
+
+                if ($label !== null) {
+                    return "<div class=\"flex flex-col gap-1.5 mb-4\">\n"
+                         . "  <label class=\"text-sm font-medium text-gray-700\">{$label}</label>\n"
+                         . "  <div>{$stepper}</div>\n"
+                         . "</div>";
+                }
+                return $stepper;
 
             case 'toast':
                 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {

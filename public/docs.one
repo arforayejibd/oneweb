@@ -341,8 +341,8 @@
                             Built-in debounced live search filtering along with <code>&lt;one-textarea&gt;</code> &amp; <code>&lt;one-select&gt;</code>.
                         </div>
                         <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg sm:col-span-2">
-                            <span class="text-blue-600 font-bold">one-state / one-click / one-text / one-value / one-model</span><br>
-                            Declarative client-side reactivity in pure HTML (e.g., <code>&lt;div one-state="qty: 1"&gt;&lt;button one-click="qty++"&gt;+&lt;/button&gt;&lt;span one-text="qty"&gt;&lt;/span&gt;&lt;/div&gt;</code>).
+                            <span class="text-blue-600 font-bold">&lt;one-counter name="quantity" value="1" min="0" /&gt; &amp; one-state</span><br>
+                            Built-in 1-line quantity stepper (<code>&lt;one-counter /&gt;</code> or <code>&lt;one-qty /&gt;</code>) plus custom client reactivity via <code>one-state</code>, <code>one-click</code>, <code>one-text</code>, and <code>one-value</code>.
                         </div>
                     </div>
                 </section>

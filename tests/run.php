@@ -595,12 +595,15 @@ $t->test('Auth pages (/login, /register, /dashboard) and /counter render cleanly
 
     $t->assertContains('Sign In', $loginHtml);
     $t->assertContains('Create Account', $regHtml);
-    $t->assertContains('one-state="qty: 1"', $counterHtml);
-    $t->assertContains('one-click="qty++"', $counterHtml);
-    $t->assertContains('one-text="qty"', $counterHtml);
-    $t->assertContains('one-value="qty"', $counterHtml);
+    $t->assertContains('one-state="v: 1"', $counterHtml);
+    $t->assertContains('name="quantity"', $counterHtml);
     $t->assertContains('mountOneState', $counterHtml);
-    $t->assertNotContains('qty-decrease', file_get_contents(__DIR__ . '/../public/counter.one'));
+    $t->assertNotContains('<script>', file_get_contents(__DIR__ . '/../public/counter.one'));
+
+    $qtyStandalone = renderTemplate('<!-- <one-counter> ignored in comment --><one-qty name="adults" value="2" min="1" max="5" />');
+    $t->assertContains('one-state="v: 2"', $qtyStandalone);
+    $t->assertContains('name="adults"', $qtyStandalone);
+    $t->assertContains('v >= 5', $qtyStandalone);
 
     $dashRedirect = null;
     try {

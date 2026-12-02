@@ -411,8 +411,18 @@ class Lexer {
                 }
             }
 
-            // 6. HTML Tags: Form Directives & Custom Hyphenated Components
+            // 6. HTML Comments & Tags: Form Directives & Custom Hyphenated Components
             if ($source[$cursor] === '<') {
+                // Skip HTML comments <!-- ... --> as raw text so commented-out tags never open component/form blocks
+                if (substr($source, $cursor, 4) === '<!--') {
+                    $commentEnd = strpos($source, '-->', $cursor + 4);
+                    if ($commentEnd !== false) {
+                        $tokens[] = ['type' => 'T_TEXT', 'value' => substr($source, $cursor, ($commentEnd + 3) - $cursor)];
+                        $cursor = $commentEnd + 3;
+                        continue;
+                    }
+                }
+
                 $rest = substr($source, $cursor);
 
                 // 6.0 Closing </button> for <button @delete|@logout>
@@ -487,6 +497,9 @@ class Lexer {
 
             $nextAt = strpos($source, '@', $cursor);
             if ($nextAt !== false && $nextAt < $nextSpecial) $nextSpecial = $nextAt;
+
+            $nextHtmlComment = strpos($source, '<!--', $cursor);
+            if ($nextHtmlComment !== false && $nextHtmlComment < $nextSpecial) $nextSpecial = $nextHtmlComment;
 
             // Next hyphenated tag <something-tag or </something-tag
             if (preg_match('/<\/?[a-zA-Z0-9]+-[a-zA-Z0-9-]+/i', $source, $m, PREG_OFFSET_CAPTURE, $cursor)) {
