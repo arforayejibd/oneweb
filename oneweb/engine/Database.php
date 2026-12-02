@@ -9,11 +9,17 @@ class Database {
     private static ?PDO $pdo = null;
     private static string $driver = 'mysql';
     private static array $knownTableCols = [];
+    private static ?string $lastError = null;
+
+    public static function getLastError(): ?string {
+        return self::$lastError;
+    }
 
     public static function resetConnection(): void {
         self::$pdo = null;
         self::$driver = 'mysql';
         self::$knownTableCols = [];
+        self::$lastError = null;
     }
 
     public static function init(array $config): PDO {
@@ -401,6 +407,30 @@ EOT;
         return self::count($table, $where) > 0;
     }
 
+    public static function existsValue(string $table, string $column, mixed $value, ?int $excludeId = null): bool {
+        $pdo = self::getPdo();
+        $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        $colClean = preg_replace('/[^a-zA-Z0-9_]/', '', $column);
+        if ($tableClean === '' || $colClean === '') {
+            return false;
+        }
+        $sql = "SELECT 1 FROM `{$tableClean}` WHERE `{$colClean}` = :val";
+        $params = [':val' => $value];
+        if ($excludeId !== null && $excludeId > 0) {
+            $sql .= " AND `id` != :eid";
+            $params[':eid'] = $excludeId;
+        }
+        $sql .= " LIMIT 1";
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            return (bool)$stmt->fetchColumn();
+        } catch (\Throwable $e) {
+            self::$lastError = $e->getMessage();
+            return false;
+        }
+    }
+
     public static function getTables(): array {
         $pdo = self::getPdo();
         $driver = self::getDriver();
@@ -637,9 +667,11 @@ EOT;
         $sql = "INSERT INTO `{$tableClean}` (" . implode(', ', $cleanFields) . ") VALUES (" . implode(', ', $placeholders) . ")";
 
         try {
+            self::$lastError = null;
             $stmt = $pdo->prepare($sql);
             return $stmt->execute($params);
-        } catch (PDOException $e) {
+        } catch (\Throwable $e) {
+            self::$lastError = $e->getMessage();
             return false;
         }
     }
@@ -662,13 +694,14 @@ EOT;
         }
         if (empty($setParts)) return false;
 
-        $parsedWhere = self::parseWhereClause($where, $params);
-        $sql = "UPDATE `{$tableClean}` SET " . implode(', ', $setParts) . " WHERE " . $parsedWhere;
-
         try {
+            self::$lastError = null;
+            $parsedWhere = self::parseWhereClause($where, $params);
+            $sql = "UPDATE `{$tableClean}` SET " . implode(', ', $setParts) . " WHERE " . $parsedWhere;
             $stmt = $pdo->prepare($sql);
             return $stmt->execute($params);
-        } catch (PDOException $e) {
+        } catch (\Throwable $e) {
+            self::$lastError = $e->getMessage();
             return false;
         }
     }
@@ -678,16 +711,16 @@ EOT;
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         if ($tableClean === '') return false;
 
-        $params = [];
-        $parsedWhere = self::parseWhereClause($where, $params);
-        if (empty($parsedWhere)) return false;
-
-        $sql = "DELETE FROM `{$tableClean}` WHERE " . $parsedWhere;
-
         try {
+            self::$lastError = null;
+            $params = [];
+            $parsedWhere = self::parseWhereClause($where, $params);
+            if (empty($parsedWhere)) return false;
+            $sql = "DELETE FROM `{$tableClean}` WHERE " . $parsedWhere;
             $stmt = $pdo->prepare($sql);
             return $stmt->execute($params);
-        } catch (PDOException $e) {
+        } catch (\Throwable $e) {
+            self::$lastError = $e->getMessage();
             return false;
         }
     }

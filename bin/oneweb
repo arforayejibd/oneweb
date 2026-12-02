@@ -68,8 +68,8 @@ switch ($command) {
         exit(0);
 
     case 'make:page':
-        $name = trim((string)($argv[2] ?? ''), "/\\ \t\n\r\0\x0B");
-        if ($name === '') {
+        $name = str_replace('\\', '/', trim((string)($argv[2] ?? ''), "/\\ \t\n\r\0\x0B"));
+        if ($name === '' || strpos($name, '..') !== false || !preg_match('/^[a-zA-Z0-9_\/\[\]-]+(?:\.one)?$/', $name)) {
             echo "Usage: php bin/oneweb make:page <name> (e.g. about or blog/[slug])\n";
             exit(1);
         }
@@ -101,8 +101,8 @@ HTML;
         exit(0);
 
     case 'make:component':
-        $name = strtolower(trim((string)($argv[2] ?? ''), "/\\ \t\n\r\0\x0B"));
-        if ($name === '') {
+        $name = strtolower(str_replace('\\', '/', trim((string)($argv[2] ?? ''), "/\\ \t\n\r\0\x0B")));
+        if ($name === '' || strpos($name, '..') !== false || !preg_match('/^[a-z0-9_-]+(?:\.one)?$/', $name)) {
             echo "Usage: php bin/oneweb make:component <name> (e.g. alert-banner)\n";
             exit(1);
         }
@@ -134,7 +134,11 @@ HTML;
         exit(0);
 
     case 'make:layout':
-        $name = trim((string)($argv[2] ?? 'main'), "/\\ \t\n\r\0\x0B");
+        $name = str_replace('\\', '/', trim((string)($argv[2] ?? 'main'), "/\\ \t\n\r\0\x0B"));
+        if ($name === '' || strpos($name, '..') !== false || !preg_match('/^[a-zA-Z0-9_-]+(?:\.one)?$/', $name)) {
+            echo "Usage: php bin/oneweb make:layout <name> (e.g. main)\n";
+            exit(1);
+        }
         $name = preg_replace('/\.one$/i', '', $name);
         $target = $projectRoot . '/public/layouts/' . $name . '.one';
         if (file_exists($target)) {

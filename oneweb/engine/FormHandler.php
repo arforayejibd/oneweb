@@ -28,9 +28,11 @@ class FormHandler {
         $gateway     = $post['_oneweb_gateway'] ?? '';
         $amountAttr  = $post['_oneweb_amount'] ?? '';
         $currency    = $post['_oneweb_currency'] ?? '';
-        $validate    = $post['_oneweb_validate'] ?? null;
-        $signature   = $post['_oneweb_signature'] ?? null;
-        $redirect    = $post['_oneweb_redirect'] ?? '/';
+        $validate       = $post['_oneweb_validate'] ?? '';
+        $successMsgAttr = $post['_oneweb_success_message'] ?? '';
+        $ajaxFlag       = !empty($post['_oneweb_ajax']) ? '1' : '';
+        $signature      = $post['_oneweb_signature'] ?? null;
+        $redirect       = $post['_oneweb_redirect'] ?? '/';
 
         if (!$action) {
             return null;
@@ -43,8 +45,11 @@ class FormHandler {
             return null;
         }
 
-        // Security validation: check cryptographic signature covering all form directives & constraints
-        $sigExtra = implode('|', [$owner, $allow, $mailTo, $gateway, $amountAttr, $currency]);
+        // Security validation: check cryptographic signature covering all form directives, validation & constraints
+        $sigExtra = self::buildSignatureExtra(
+            $owner, $allow, $mailTo, $mailSubject, $gateway, $amountAttr, $currency,
+            (string)$validate, (string)$successMsgAttr, $ajaxFlag
+        );
         $expectedSignature = self::generateSignature($action, $table, $where, $fields, $redirect, $sigExtra);
         if (!$signature || !hash_equals($expectedSignature, $signature)) {
             return self::respondForbidden("Form request signature validation failed. Parameter tampering or CSRF detected.", $returnResult);
@@ -91,8 +96,20 @@ class FormHandler {
                 }
 
                 $ext = strtolower(pathinfo($fileInfo['name'], PATHINFO_EXTENSION));
-                $safeExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'txt', 'csv', 'zip'];
-                if (!in_array($ext, $safeExts, true)) {
+                $allowedMimeMap = [
+                    'jpg'  => ['image/jpeg', 'image/pjpeg'],
+                    'jpeg' => ['image/jpeg', 'image/pjpeg'],
+                    'png'  => ['image/png'],
+                    'gif'  => ['image/gif'],
+                    'webp' => ['image/webp'],
+                    'pdf'  => ['application/pdf'],
+                    'txt'  => ['text/plain'],
+                    'csv'  => ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
+                    'zip'  => ['application/zip', 'application/x-zip-compressed'],
+                    'doc'  => ['application/msword', 'application/octet-stream'],
+                    'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+                ];
+                if (!isset($allowedMimeMap[$ext])) {
                     $uploadErrors[$fileKey] = "Unsupported file type '.{$ext}' for '{$fileKey}'.";
                     continue;
                 }
@@ -102,8 +119,8 @@ class FormHandler {
                     if ($finfo) {
                         $detectedMime = @finfo_file($finfo, $fileInfo['tmp_name']);
                         @finfo_close($finfo);
-                        if ($detectedMime && self::isDangerousMime($detectedMime)) {
-                            $uploadErrors[$fileKey] = "Security violation: Unsafe file content detected in '{$fileKey}'.";
+                        if (!$detectedMime || !in_array(strtolower($detectedMime), $allowedMimeMap[$ext], true)) {
+                            $uploadErrors[$fileKey] = "Security violation: File content does not match '.{$ext}' extension for '{$fileKey}'.";
                             continue;
                         }
                     }
@@ -111,9 +128,12 @@ class FormHandler {
 
                 $newFilename = time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
                 $targetPath = $uploadBaseDir . '/' . $newFilename;
-                $moved = is_uploaded_file($fileInfo['tmp_name'])
-                    ? @move_uploaded_file($fileInfo['tmp_name'], $targetPath)
-                    : @rename($fileInfo['tmp_name'], $targetPath);
+                $moved = false;
+                if (is_uploaded_file($fileInfo['tmp_name'])) {
+                    $moved = @move_uploaded_file($fileInfo['tmp_name'], $targetPath);
+                } elseif (defined('ONEWEB_TEST_MODE')) {
+                    $moved = @rename($fileInfo['tmp_name'], $targetPath);
+                }
 
                 if ($moved) {
                     $rawData[$fileKey] = '/uploads/' . $tableClean . '/' . $newFilename;
@@ -190,10 +210,10 @@ class FormHandler {
                 if (empty($table)) $table = 'users';
                 $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
 
-                if (!empty($data['email']) && Database::exists($tableClean, 'email = "' . str_replace('"', '', $data['email']) . '"')) {
+                if (!empty($data['email']) && Database::existsValue($tableClean, 'email', $data['email'])) {
                     return self::failAndRedirect("An account with this email already exists.", ['email' => 'Email already registered.'], $rawData, $redirect, $post, $returnResult);
                 }
-                if (!empty($data['username']) && Database::exists($tableClean, 'username = "' . str_replace('"', '', $data['username']) . '"')) {
+                if (!empty($data['username']) && Database::existsValue($tableClean, 'username', $data['username'])) {
                     return self::failAndRedirect("This username is already taken.", ['username' => 'Username already taken.'], $rawData, $redirect, $post, $returnResult);
                 }
 
@@ -272,7 +292,12 @@ class FormHandler {
         }
 
         if (!$actionOk) {
-            return self::failAndRedirect($actionError ?? "Action failed.", [], $rawData, $redirect, $post, $returnResult);
+            $errMsg = $actionError ?? "Action failed.";
+            $cfg = Database::loadConfigFromOneFile();
+            if (!empty($cfg['debug']) && Database::getLastError()) {
+                $errMsg .= ' (' . Database::getLastError() . ')';
+            }
+            return self::failAndRedirect($errMsg, [], $rawData, $redirect, $post, $returnResult);
         }
 
         // Send automatic email notification if mail="..." is configured on the form
@@ -431,9 +456,9 @@ class FormHandler {
                     $specParts = array_map('trim', explode(',', $spec));
                     $uTable = $specParts[0] ?: $table;
                     $uCol = preg_replace('/[^a-zA-Z0-9_]/', '', $specParts[1] ?? $field);
+                    $exceptId = isset($specParts[2]) && is_numeric($specParts[2]) ? (int)$specParts[2] : null;
                     if ($uTable && $uCol && $value !== null && $value !== '') {
-                        $safeVal = str_replace('"', '', (string)$value);
-                        if (Database::exists($uTable, "{$uCol} = \"{$safeVal}\"")) {
+                        if (Database::existsValue($uTable, $uCol, $value, $exceptId)) {
                             $err = "{$label} already exists.";
                         }
                     }
@@ -450,6 +475,27 @@ class FormHandler {
         }
 
         return [$firstError, $fieldErrors];
+    }
+
+    public static function buildSignatureExtra(
+        string $owner = '',
+        string $allow = '',
+        string $mailTo = '',
+        string $mailSubject = '',
+        string $gateway = '',
+        string $amount = '',
+        string $currency = '',
+        string $validate = '',
+        string $success = '',
+        string $ajax = ''
+    ): string {
+        $parts = [$owner, $allow, $mailTo, $mailSubject, $gateway, $amount, $currency, $validate, $success, $ajax];
+        foreach ($parts as $p) {
+            if ($p !== '') {
+                return implode('|', $parts);
+            }
+        }
+        return '';
     }
 
     public static function generateSignature(string $action, string $table, string $where, string $fields = '', string $redirect = '', string $extra = ''): string {
@@ -550,20 +596,6 @@ class FormHandler {
             $redirect = '/' . $redirect;
         }
         return $redirect;
-    }
-
-    private static function isDangerousMime(string $mime): bool {
-        $dangerous = [
-            'application/x-php',
-            'text/x-php',
-            'application/x-httpd-php',
-            'text/html',
-            'application/javascript',
-            'text/javascript',
-            'application/x-sh',
-            'application/x-executable',
-        ];
-        return in_array(strtolower($mime), $dangerous, true);
     }
 
     private static function failAndRedirect(string $message, array $fieldErrors, array $rawData, string $redirect, array $post = [], bool $returnResult = false): ?array {

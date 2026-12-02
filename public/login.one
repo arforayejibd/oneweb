@@ -1,0 +1,47 @@
+@include "header"
+
+<one-container max-width="md">
+    <div class="py-12">
+        @auth
+            <one-card title="Already Signed In" badge="Authenticated" badge-variant="success">
+                <p class="text-sm text-gray-600 mb-5">
+                    You are currently signed in as <strong>{{ auth.user.email }}</strong>.
+                </p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <one-button href="/dashboard" variant="primary">Go to Dashboard</one-button>
+                    <button @logout redirect="/login" class="px-4 py-2.5 rounded-lg text-sm font-medium border border-gray-300 text-gray-700 hover:bg-gray-50 cursor-pointer">
+                        Sign Out
+                    </button>
+                </div>
+            </one-card>
+        @endauth
+
+        @guest
+            <div class="text-center mb-8 space-y-2">
+                <one-badge variant="info">Account Access</one-badge>
+                <one-heading level="1">Sign In</one-heading>
+                <p class="text-sm text-gray-600">Sign in to access your protected dashboard.</p>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 shadow-sm">
+                <form @login="users" validate="email|required|email;password|required" redirect="/dashboard">
+                    <one-input name="email" type="email" label="Email Address" placeholder="you@example.com" required />
+                    <one-input name="password" type="password" label="Password" placeholder="Enter your password" required />
+
+                    <div class="pt-2">
+                        <one-button type="submit" variant="primary" class="w-full">
+                            <i class="fa-solid fa-right-to-bracket mr-1"></i> Sign In
+                        </one-button>
+                    </div>
+                </form>
+
+                <p class="text-center text-xs text-gray-500 mt-6 pt-5 border-t border-gray-100">
+                    Don&apos;t have an account?
+                    <a href="/register" class="text-blue-600 font-semibold hover:underline">Create one now</a>
+                </p>
+            </div>
+        @endguest
+    </div>
+</one-container>
+
+@include "footer"

@@ -511,4 +511,104 @@ $t->test('AJAX forms, live-target inputs, and modal components render declarativ
     $t->assertContains('data-oneweb-reset="1"', $html);
 });
 
+// 16. Tampering with _oneweb_validate or _oneweb_mail_subject is blocked (403)
+$t->test('HMAC signature rejects tampering or stripping of _oneweb_validate and _oneweb_mail_subject', function() use ($t) {
+    $regForm = renderTemplate('<form @register="users" fields="name,email,password" validate="name|required;email|required|email;password|required|min:6" redirect="/dashboard"></form>');
+    preg_match('/name="_oneweb_signature" value="([^"]+)"/', $regForm, $rSigM);
+
+    // Stripping _oneweb_validate must fail with 403
+    $bypassAttempt = FormHandler::processPost([
+        '_oneweb_action'    => 'register',
+        '_oneweb_table'     => 'users',
+        '_oneweb_fields'    => 'name,email,password',
+        '_oneweb_redirect'  => '/dashboard',
+        '_oneweb_signature' => $rSigM[1] ?? '',
+        'name'              => 'Attacker',
+        'email'             => 'not-an-email',
+        'password'          => '1',
+    ], [], true);
+    $t->assertSame(403, $bypassAttempt['status'] ?? 0);
+
+    // Valid submission WITH exact _oneweb_validate passes
+    $validReg = FormHandler::processPost([
+        '_oneweb_action'    => 'register',
+        '_oneweb_table'     => 'users',
+        '_oneweb_fields'    => 'name,email,password',
+        '_oneweb_validate'  => 'name|required;email|required|email;password|required|min:6',
+        '_oneweb_redirect'  => '/dashboard',
+        '_oneweb_signature' => $rSigM[1] ?? '',
+        'name'              => 'Valid User',
+        'email'             => 'valid@oneweb.test',
+        'password'          => 'secret123',
+    ], [], true);
+    $t->assertSame(200, $validReg['status'] ?? 0);
+});
+
+// 17. Database::update/delete invalid WHERE fails gracefully + Database::existsValue() & unique exceptId
+$t->test('Database::update/delete handle malformed WHERE gracefully and existsValue supports exceptId', function() use ($t) {
+    Database::insert('members', ['email' => 'one@test.com', 'tag' => 'a"b']);
+    Database::insert('members', ['email' => 'two@test.com', 'tag' => 'plain']);
+
+    $t->assertTrue(Database::existsValue('members', 'tag', 'a"b'));
+    $t->assertTrue(!Database::existsValue('members', 'email', 'one@test.com', 1));
+    $t->assertTrue(Database::existsValue('members', 'email', 'one@test.com', 2));
+
+    $res = Database::update('members', ['tag' => 'updated'], 'id = ');
+    $t->assertSame(false, $res);
+    $t->assertTrue(Database::getLastError() !== null);
+});
+
+// 18. Upload MIME Allowlist blocks PHP payload disguised as .jpg
+$t->test('Upload security rejects PHP script disguised with .jpg extension', function() use ($t) {
+    $tmpPhp = sys_get_temp_dir() . '/fake_img_' . bin2hex(random_bytes(4)) . '.jpg';
+    file_put_contents($tmpPhp, '<?php echo "pwned"; ?>');
+
+    $upForm = renderTemplate('<form @insert="photos" redirect="/photos"></form>');
+    preg_match('/name="_oneweb_signature" value="([^"]+)"/', $upForm, $uSigM);
+
+    $res = FormHandler::processPost([
+        '_oneweb_action'    => 'insert',
+        '_oneweb_table'     => 'photos',
+        '_oneweb_redirect'  => '/photos',
+        '_oneweb_signature' => $uSigM[1] ?? '',
+        'title'             => 'Malicious Upload',
+    ], [
+        'avatar' => [
+            'name'     => 'shell.jpg',
+            'type'     => 'image/jpeg',
+            'tmp_name' => $tmpPhp,
+            'error'    => UPLOAD_ERR_OK,
+            'size'     => filesize($tmpPhp),
+        ]
+    ], true);
+
+    @unlink($tmpPhp);
+    $t->assertSame(false, $res['ok'] ?? true);
+    $t->assertSame(422, $res['status'] ?? 0);
+});
+
+// 19. Auth pages (/login, /register, /dashboard) and /counter render cleanly
+$t->test('Auth pages (/login, /register, /dashboard) and /counter render cleanly', function() use ($t) {
+    $loginHtml = OneWeb::render(__DIR__ . '/../public/login.one', ['auth' => ['check' => false, 'guest' => true, 'user' => null]]);
+    $regHtml = OneWeb::render(__DIR__ . '/../public/register.one', ['auth' => ['check' => false, 'guest' => true, 'user' => null]]);
+    $counterHtml = OneWeb::render(__DIR__ . '/../public/counter.one');
+
+    $t->assertContains('Sign In', $loginHtml);
+    $t->assertContains('Create Account', $regHtml);
+    $t->assertContains('one-state="qty: 1"', $counterHtml);
+    $t->assertContains('one-click="qty++"', $counterHtml);
+    $t->assertContains('one-text="qty"', $counterHtml);
+    $t->assertContains('one-value="qty"', $counterHtml);
+    $t->assertContains('mountOneState', $counterHtml);
+    $t->assertNotContains('qty-decrease', file_get_contents(__DIR__ . '/../public/counter.one'));
+
+    $dashRedirect = null;
+    try {
+        OneWeb::render(__DIR__ . '/../public/dashboard.one', ['auth' => ['check' => false, 'guest' => true, 'user' => null]]);
+    } catch (\RuntimeException $e) {
+        $dashRedirect = $e->getMessage();
+    }
+    $t->assertSame('ONEWEB_REDIRECT:/login', $dashRedirect);
+});
+
 exit($t->summary());

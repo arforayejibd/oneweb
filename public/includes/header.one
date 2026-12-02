@@ -39,12 +39,22 @@
                     <a href="/docs" class="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors">
                         Documentation
                     </a>
-                    <a href="https://github.com/arforayejibd/oneweb" target="_blank" class="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors flex items-center gap-1.5">
-                        <i class="fa-brands fa-github text-base"></i> GitHub
+                    <a href="/counter" class="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors">
+                        Counter
                     </a>
-                    <a href="/docs#quickstart" class="ml-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-sm">
-                        <i class="fa-solid fa-rocket text-xs"></i> Get Started
-                    </a>
+                    @auth
+                        <a href="/dashboard" class="px-3 py-1.5 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors">
+                            Dashboard
+                        </a>
+                    @endauth
+                    @guest
+                        <a href="/login" class="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors">
+                            Login
+                        </a>
+                        <a href="/register" class="ml-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors shadow-sm">
+                            <i class="fa-solid fa-user-plus text-xs"></i> Register
+                        </a>
+                    @endguest
                 </nav>
 
                 <!-- Mobile Menu Button -->
@@ -61,7 +71,14 @@
                 <a href="/#features" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Features</a>
                 <a href="/#demo" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Live Demo</a>
                 <a href="/docs" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Documentation</a>
-                <a href="https://github.com/arforayejibd/oneweb" target="_blank" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">GitHub Repository</a>
+                <a href="/counter" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Counter</a>
+                @auth
+                    <a href="/dashboard" class="block px-3 py-2 rounded-lg text-sm font-semibold text-blue-700 bg-blue-50">Dashboard</a>
+                @endauth
+                @guest
+                    <a href="/login" class="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100">Login</a>
+                    <a href="/register" class="block px-3 py-2 rounded-lg text-sm font-semibold text-blue-600 hover:bg-blue-50">Register</a>
+                @endguest
             </div>
         </div>
     </header>

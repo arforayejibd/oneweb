@@ -75,21 +75,38 @@ EOT;
     @file_put_contents($indexOne, $defaultIndexContent);
 }
 
+$requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$path = ltrim($requestUri, '/');
+
+// Security Shield BEFORE handling forms: Block direct HTTP access to internal partials, configs, databases, or engine files
+if (
+    !defined('ONEWEB_NO_AUTO_RENDER') && (
+        strpos($path, '..') !== false ||
+        preg_match('/^(includes\/|layouts\/|components\/|oneweb\/|vendor\/|\.env|\.git|config\.one|composer\.(json|lock)|db\.json)/i', $path) ||
+        preg_match('/\.(sqlite|db|env|log)$/i', $path)
+    )
+) {
+    http_response_code(404);
+    echo "<div style='font-family:sans-serif; background:#ffffff; color:#dc2626; padding:4rem; text-align:center;'>
+        <h2 style='font-size:2rem; font-weight:bold;'>404 Not Found</h2>
+        <p style='color:#64748b; margin-top:1rem;'>Direct access to internal templates, configs, or engine files is prohibited.</p>
+    </div>";
+    exit;
+}
+
 $dbConfig = Database::loadConfigFromOneFile();
 
 OneWeb::boot([
-    'db'        => $dbConfig,
-    'views_dir' => $rootDir . '/public',
-    'debug'     => $dbConfig['debug'] ?? true,
-    'timezone'  => $dbConfig['timezone'] ?? 'UTC',
+    'db'           => $dbConfig,
+    'views_dir'    => $rootDir . '/public',
+    'debug'        => $dbConfig['debug'] ?? true,
+    'timezone'     => $dbConfig['timezone'] ?? 'UTC',
+    'handle_forms' => !defined('ONEWEB_NO_AUTO_RENDER'),
 ]);
 
 if (defined('ONEWEB_NO_AUTO_RENDER')) {
     return;
 }
-
-$requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$path = ltrim($requestUri, '/');
 
 // Built-in OneWeb Sandbox Payment Checkout & Callback Routes
 if ($path === '_oneweb/pay') {
@@ -141,20 +158,6 @@ if ($path === '_oneweb/pay/callback') {
     $target = (string)($res['redirect'] ?? '/');
     if ($target === '' || !str_starts_with($target, '/')) $target = '/';
     header("Location: " . $target);
-    exit;
-}
-
-// Security Shield: Block direct HTTP access to internal partials, configs, databases, or engine files
-if (
-    strpos($path, '..') !== false ||
-    preg_match('/^(includes\/|layouts\/|components\/|oneweb\/|vendor\/|\.env|\.git|config\.one|composer\.(json|lock)|db\.json)/i', $path) ||
-    preg_match('/\.(sqlite|db|env|log)$/i', $path)
-) {
-    http_response_code(404);
-    echo "<div style='font-family:sans-serif; background:#ffffff; color:#dc2626; padding:4rem; text-align:center;'>
-        <h2 style='font-size:2rem; font-weight:bold;'>404 Not Found</h2>
-        <p style='color:#64748b; margin-top:1rem;'>Direct access to internal templates, configs, or engine files is prohibited.</p>
-    </div>";
     exit;
 }
 

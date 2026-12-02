@@ -175,7 +175,7 @@ class Renderer {
                     break;
 
                 case 'ProtectNode':
-                    $user = $context['auth']['user'] ?? ($_SESSION['user'] ?? null);
+                    $user = $context['auth']['user'] ?? null;
                     $isAuth = !empty($context['auth']['check']) || !empty($user);
                     $requiredRole = $node['role'] ?? null;
                     $roleAuthorized = true;
@@ -203,7 +203,7 @@ class Renderer {
                     break;
 
                 case 'RoleNode':
-                    $user = $context['auth']['user'] ?? ($_SESSION['user'] ?? null);
+                    $user = $context['auth']['user'] ?? null;
                     $allowedRoles = array_map(fn($r) => strtolower(trim($r)), explode(',', (string)($node['roles'] ?? '')));
                     $userRole = strtolower((string)(is_array($user) ? ($user['role'] ?? '') : ($user->role ?? '')));
                     if ($userRole !== '' && in_array($userRole, $allowedRoles, true)) {
@@ -260,14 +260,14 @@ class Renderer {
                     break;
 
                 case 'AuthNode':
-                    $isAuth = !empty($context['auth']['check']) || !empty($_SESSION['user']);
+                    $isAuth = !empty($context['auth']['check']);
                     if ($isAuth && !empty($node['children'])) {
                         $html .= $this->renderNodeList($node['children'], $context);
                     }
                     break;
 
                 case 'GuestNode':
-                    $isAuth = !empty($context['auth']['check']) || !empty($_SESSION['user']);
+                    $isAuth = !empty($context['auth']['check']);
                     if (!$isAuth && !empty($node['children'])) {
                         $html .= $this->renderNodeList($node['children'], $context);
                     }
@@ -383,8 +383,13 @@ class Renderer {
                             }
                         }
                         $html .= $this->renderNodeList($astNodeList, $incContext);
-                        // Propagate updated auth/sections if modified inside include
-                        $context = array_merge($context, array_diff_key($incContext, $node['with'] ?? []));
+                        // Only propagate shared auth & layout sections back to parent scope
+                        if (isset($incContext['auth'])) {
+                            $context['auth'] = $incContext['auth'];
+                        }
+                        if (isset($incContext['_sections'])) {
+                            $context['_sections'] = $incContext['_sections'];
+                        }
                     } else {
                         $html .= "<!-- Include Error: Template '{$filename}' not found -->";
                     }
@@ -410,8 +415,12 @@ class Renderer {
                     $extra = $node['extra'] ?? '';
                     $validate = $node['validate'] ?? '';
                     $success = !empty($node['success']) ? $this->evaluateStringWithContext($node['success'], $context) : '';
+                    $ajaxFlag = !empty($node['ajax']) ? '1' : '';
 
-                    $sigExtra = implode('|', [$owner, $allow, $mailTo, $gateway, $amount, $currency]);
+                    $sigExtra = FormHandler::buildSignatureExtra(
+                        $owner, $allow, $mailTo, $mailSubject, $gateway, $amount, $currency,
+                        $validate, $success, $ajaxFlag
+                    );
                     $signature = FormHandler::generateSignature($actionType, $table, $where, $fields, $redirect, $sigExtra);
                     $tagName = $node['tagName'] ?? 'form';
 

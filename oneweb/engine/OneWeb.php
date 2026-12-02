@@ -26,7 +26,9 @@ class OneWeb {
             @date_default_timezone_set((string)$config['timezone']);
         }
         Database::init($config['db'] ?? $config);
-        FormHandler::handlePostRequest();
+        if ($config['handle_forms'] ?? true) {
+            FormHandler::handlePostRequest();
+        }
     }
 
     /**
@@ -239,6 +241,82 @@ class OneWeb {
 
         $spaScript = "<script>\n"
                    . "document.addEventListener('DOMContentLoaded', () => {\n"
+                   . "    // Declarative HTML Client State Runtime (one-state, one-click, one-text, one-value, one-model, one-show, one-disabled)\n"
+                   . "    function evalExpr(state, expr) {\n"
+                   . "        try {\n"
+                   . "            return (new Function('state', 'with (state) { return (' + expr + '); }'))(state);\n"
+                   . "        } catch (e) { return undefined; }\n"
+                   . "    }\n"
+                   . "    function execAction(state, code, evt) {\n"
+                   . "        try {\n"
+                   . "            (new Function('state', '\$event', 'with (state) { ' + code + '; }'))(state, evt);\n"
+                   . "        } catch (e) {}\n"
+                   . "    }\n"
+                   . "    function renderStateScope(root) {\n"
+                   . "        const scope = root.__oneScope;\n"
+                   . "        if (!scope) return;\n"
+                   . "        const st = scope.state;\n"
+                   . "        const nodes = [root, ...root.querySelectorAll('[one-text],[one-value],[one-model],[one-show],[one-disabled]')];\n"
+                   . "        nodes.forEach(el => {\n"
+                   . "            if (el !== root && el.closest('[one-state]') !== root) return;\n"
+                   . "            if (el.hasAttribute('one-text')) {\n"
+                   . "                const v = evalExpr(st, el.getAttribute('one-text'));\n"
+                   . "                el.textContent = v === undefined || v === null ? '' : String(v);\n"
+                   . "            }\n"
+                   . "            if (el.hasAttribute('one-value')) {\n"
+                   . "                const v = evalExpr(st, el.getAttribute('one-value'));\n"
+                   . "                el.value = v === undefined || v === null ? '' : String(v);\n"
+                   . "            }\n"
+                   . "            if (el.hasAttribute('one-model')) {\n"
+                   . "                const k = el.getAttribute('one-model');\n"
+                   . "                if (el.type === 'checkbox') el.checked = !!st[k];\n"
+                   . "                else if (el.value !== String(st[k] ?? '')) el.value = st[k] ?? '';\n"
+                   . "            }\n"
+                   . "            if (el.hasAttribute('one-show')) {\n"
+                   . "                const vis = !!evalExpr(st, el.getAttribute('one-show'));\n"
+                   . "                el.style.display = vis ? '' : 'none';\n"
+                   . "            }\n"
+                   . "            if (el.hasAttribute('one-disabled')) {\n"
+                   . "                el.disabled = !!evalExpr(st, el.getAttribute('one-disabled'));\n"
+                   . "            }\n"
+                   . "        });\n"
+                   . "    }\n"
+                   . "    function mountOneState(container = document) {\n"
+                   . "        container.querySelectorAll('[one-state]').forEach(root => {\n"
+                   . "            if (!root.__oneScope) {\n"
+                   . "                const raw = (root.getAttribute('one-state') || '').trim();\n"
+                   . "                let initObj = {};\n"
+                   . "                try {\n"
+                   . "                    initObj = raw.startsWith('{') ? JSON.parse(raw) : (new Function('return ({ ' + raw + ' })'))();\n"
+                   . "                } catch (e) { initObj = {}; }\n"
+                   . "                root.__oneScope = { state: initObj };\n"
+                   . "            }\n"
+                   . "            renderStateScope(root);\n"
+                   . "        });\n"
+                   . "    }\n"
+                   . "    mountOneState();\n"
+                   . "    document.addEventListener('oneweb:navigated', () => mountOneState());\n\n"
+                   . "    document.addEventListener('click', e => {\n"
+                   . "        const actEl = e.target.closest('[one-click]');\n"
+                   . "        if (actEl) {\n"
+                   . "            const root = actEl.closest('[one-state]');\n"
+                   . "            if (root && root.__oneScope) {\n"
+                   . "                execAction(root.__oneScope.state, actEl.getAttribute('one-click'), e);\n"
+                   . "                renderStateScope(root);\n"
+                   . "            }\n"
+                   . "        }\n"
+                   . "    });\n\n"
+                   . "    function handleModelUpdate(e) {\n"
+                   . "        const mEl = e.target.closest('[one-model]');\n"
+                   . "        if (!mEl) return;\n"
+                   . "        const root = mEl.closest('[one-state]');\n"
+                   . "        if (!root || !root.__oneScope) return;\n"
+                   . "        const key = mEl.getAttribute('one-model');\n"
+                   . "        root.__oneScope.state[key] = mEl.type === 'checkbox' ? mEl.checked : (mEl.type === 'number' && mEl.value !== '' ? Number(mEl.value) : mEl.value);\n"
+                   . "        renderStateScope(root);\n"
+                   . "    }\n"
+                   . "    document.addEventListener('input', handleModelUpdate);\n"
+                   . "    document.addEventListener('change', handleModelUpdate);\n\n"
                    . "    function showToast(msg, ok = true) {\n"
                    . "        const old = document.getElementById('oneweb-toast');\n"
                    . "        if (old) old.remove();\n"
@@ -378,7 +456,7 @@ class OneWeb {
                    . "        }\n"
                    . "        if (link.hasAttribute('download') || link.hasAttribute('data-no-spa') || link.getAttribute('target') === '_blank') return;\n"
                    . "        const href = link.getAttribute('href');\n"
-                   . "        if (!href || href.startsWith('#') || href.startsWith('http') || href.startsWith('//') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;\n"
+                   . "        if (!href || href.startsWith('#') || href.startsWith('/_oneweb/') || href.startsWith('http') || href.startsWith('//') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;\n"
                    . "        if (/\\.(png|jpe?g|gif|webp|svg|pdf|zip|csv|docx?|xlsx?)$/i.test(href.split('?')[0])) return;\n"
                    . "        e.preventDefault();\n"
                    . "        loadPage(href);\n"
@@ -389,14 +467,16 @@ class OneWeb {
                    . "});\n"
                    . "</script>\n";
 
-        if (strpos($html, '</head>') !== false) {
-            $html = str_replace('</head>', "{$assets}</head>", $html);
+        $headPos = stripos($html, '</head>');
+        if ($headPos !== false) {
+            $html = substr_replace($html, "{$assets}</head>", $headPos, 7);
         } else {
             $html = $assets . $html;
         }
 
-        if (strpos($html, '</body>') !== false) {
-            $html = str_replace('</body>', "{$spaScript}</body>", $html);
+        $bodyPos = stripos($html, '</body>');
+        if ($bodyPos !== false) {
+            $html = substr_replace($html, "{$spaScript}</body>", $bodyPos, 7);
         } else {
             $html .= $spaScript;
         }
