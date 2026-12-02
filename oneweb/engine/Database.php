@@ -8,64 +8,93 @@ use PDOException;
 class Database {
     private static ?PDO $pdo = null;
     private static string $driver = 'mysql';
+    private static array $knownTableCols = [];
+
+    public static function resetConnection(): void {
+        self::$pdo = null;
+        self::$driver = 'mysql';
+        self::$knownTableCols = [];
+    }
 
     public static function init(array $config): PDO {
         if (self::$pdo !== null) {
             return self::$pdo;
         }
 
-        $driver = $config['driver'] ?? 'mysql';
+        $driver = strtolower((string)($config['driver'] ?? 'mysql'));
         $host = $config['host'] ?? '127.0.0.1';
         $port = $config['port'] ?? 3306;
         $dbname = $config['dbname'] ?? 'oneweb_db';
         $user = $config['username'] ?? 'root';
         $pass = $config['password'] ?? '';
         $charset = $config['charset'] ?? 'utf8mb4';
+        $sqlitePath = self::resolveSqlitePath($config['database'] ?? 'oneweb.sqlite');
 
         if ($driver === 'mysql') {
             try {
-                // First try connecting to MySQL server directly
-                $dsnWithoutDb = "mysql:host={$host};port={$port};charset={$charset}";
-                $pdoInit = new PDO($dsnWithoutDb, $user, $pass, [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                ]);
-
-                // Ensure database exists
-                $pdoInit->exec("CREATE DATABASE IF NOT EXISTS `{$dbname}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                
-                // Connect with Database selected
                 $dsnWithDb = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
                 self::$pdo = new PDO($dsnWithDb, $user, $pass, [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_TIMEOUT => 2,
                 ]);
                 self::$driver = 'mysql';
             } catch (PDOException $e) {
-                // Fallback to SQLite file DB if MySQL is offline or unconfigured locally
-                $sqliteFile = OneWeb::getRootDir() . '/oneweb.sqlite';
-                if (!file_exists($sqliteFile)) {
-                    @touch($sqliteFile);
+                // Attempt auto-creating MySQL database once if unknown database (code 1049), otherwise fallback to SQLite
+                if (strpos($e->getMessage(), '1049') !== false || stripos($e->getMessage(), 'Unknown database') !== false) {
+                    try {
+                        $dsnWithoutDb = "mysql:host={$host};port={$port};charset={$charset}";
+                        $pdoInit = new PDO($dsnWithoutDb, $user, $pass, [
+                            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                            PDO::ATTR_TIMEOUT => 2,
+                        ]);
+                        $safeDbName = preg_replace('/[^a-zA-Z0-9_]/', '', $dbname);
+                        $pdoInit->exec("CREATE DATABASE IF NOT EXISTS `{$safeDbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                        self::$pdo = new PDO("mysql:host={$host};port={$port};dbname={$safeDbName};charset={$charset}", $user, $pass, [
+                            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        ]);
+                        self::$driver = 'mysql';
+                        return self::$pdo;
+                    } catch (PDOException $inner) {
+                        // Fall through to SQLite fallback
+                    }
                 }
-                self::$pdo = new PDO("sqlite:" . $sqliteFile, null, null, [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                ]);
-                self::$driver = 'sqlite';
+                self::connectSqlite($sqlitePath);
             }
         } else {
-            $sqliteFile = OneWeb::getRootDir() . '/oneweb.sqlite';
-            if (!file_exists($sqliteFile)) {
-                @touch($sqliteFile);
-            }
-            self::$pdo = new PDO("sqlite:" . $sqliteFile, null, null, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            ]);
-            self::$driver = 'sqlite';
+            self::connectSqlite($sqlitePath);
         }
 
         return self::$pdo;
+    }
+
+    private static function resolveSqlitePath(string $dbPath): string {
+        if ($dbPath === ':memory:') {
+            return ':memory:';
+        }
+        if (preg_match('/^([a-zA-Z]:[\\\\\/]|\/)/', $dbPath)) {
+            return $dbPath;
+        }
+        return OneWeb::getRootDir() . '/' . ltrim($dbPath, '/\\');
+    }
+
+    private static function connectSqlite(string $sqliteFile): void {
+        if ($sqliteFile !== ':memory:') {
+            $dir = dirname($sqliteFile);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0777, true);
+            }
+            if (!file_exists($sqliteFile)) {
+                @touch($sqliteFile);
+            }
+        }
+        self::$pdo = new PDO("sqlite:" . $sqliteFile, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        self::$driver = 'sqlite';
     }
 
     public static function getDriver(): string {
@@ -83,8 +112,10 @@ class Database {
 EOT;
             @file_put_contents($configPath, $defaultConfigContent);
         }
+
         $default = [
             'driver'      => 'mysql',
+            'database'    => 'oneweb.sqlite',
             'host'        => '127.0.0.1',
             'port'        => 3306,
             'dbname'      => 'oneweb_db',
@@ -99,18 +130,40 @@ EOT;
             'enabled'     => true,
             'lifetime'    => 3600,
             'auto_escape' => true,
+            'mail'        => [],
+            'payment'     => [],
         ];
 
         if (file_exists($configPath)) {
-            $content = file_get_contents($configPath);
-            if (preg_match_all('/([a-zA-Z0-9_]+)\s*=\s*["\']?([^"\']*)["\']?/i', $content, $matches, PREG_SET_ORDER)) {
-                foreach ($matches as $m) {
-                    $key = strtolower(trim($m[1]));
-                    $val = trim($m[2]);
-                    if (strtolower($val) === 'true') $val = true;
-                    if (strtolower($val) === 'false') $val = false;
-                    if ($key === 'port' || $key === 'lifetime') $val = (int)$val;
-                    $default[$key] = $val;
+            $lines = file($configPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            if ($lines !== false) {
+                $currentSection = 'db';
+                foreach ($lines as $line) {
+                    $trimmed = trim($line);
+                    if ($trimmed === '' || str_starts_with($trimmed, '#') || str_starts_with($trimmed, '//')) {
+                        continue;
+                    }
+                    if (preg_match('/^@(db|app|cache|security|mail|payment)\b/i', $trimmed, $sm)) {
+                        $currentSection = strtolower($sm[1]);
+                        continue;
+                    }
+                    if (preg_match('/^@end(db|app|cache|security|mail|payment)\b/i', $trimmed)) {
+                        $currentSection = 'global';
+                        continue;
+                    }
+                    if (preg_match('/^([a-zA-Z0-9_]+)\s*=\s*(?:"(?<dq>[^"]*)"|\'(?<sq>[^\']*)\'|(?<bare>[^\s#]+))/', $trimmed, $m, PREG_UNMATCHED_AS_NULL)) {
+                        $key = strtolower(trim($m[1]));
+                        $val = $m['dq'] ?? $m['sq'] ?? $m['bare'] ?? '';
+                        if (is_string($val) && strtolower($val) === 'true') $val = true;
+                        elseif (is_string($val) && strtolower($val) === 'false') $val = false;
+                        elseif ($key === 'port' || $key === 'lifetime') $val = (int)$val;
+
+                        if (in_array($currentSection, ['mail', 'payment'], true)) {
+                            $default[$currentSection][$key] = $val;
+                        } else {
+                            $default[$key] = $val;
+                        }
+                    }
                 }
             }
         }
@@ -126,28 +179,103 @@ EOT;
         return self::$pdo;
     }
 
-
-
     public static function query(string $table, ?string $where = null, ?string $orderBy = null, ?int $limit = null, ?int $offset = null, bool $first = false): array|object|null {
+        return self::queryOptions($table, [
+            'where'   => $where,
+            'orderBy' => $orderBy,
+            'limit'   => $limit,
+            'offset'  => $offset,
+            'first'   => $first,
+        ]);
+    }
+
+    /**
+     * Unified relational query runner supporting select, joins, groupBy, orderBy, limit, offset, first, and paginate.
+     */
+    public static function queryOptions(string $table, array $opts = [], array $boundParams = []): array|object|null {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        $sql = "SELECT * FROM `{$tableClean}`";
-        $params = [];
-
-        if (!empty($where)) {
-            $sql .= " WHERE " . self::parseWhereClause($where, $params);
+        $isFirst = !empty($opts['first']);
+        if ($tableClean === '') {
+            return $isFirst ? null : [];
         }
 
-        if (!empty($orderBy)) {
-            $sql .= " ORDER BY " . preg_replace('/[^a-zA-Z0-9_\s,ASCdesc]/', '', $orderBy);
+        $selectSql = !empty($opts['select']) ? self::sanitizeSelect($opts['select']) : '*';
+        $fromSql = "`{$tableClean}`" . self::buildJoinSql($opts['joins'] ?? []);
+        $params = $boundParams;
+
+        $whereSql = '';
+        if (!empty($opts['where'])) {
+            $whereSql = " WHERE " . self::parseWhereClause($opts['where'], $params);
         }
 
-        if ($first) {
+        $groupSql = '';
+        if (!empty($opts['groupBy'])) {
+            $safeGroup = self::sanitizeGroupBy($opts['groupBy']);
+            if ($safeGroup !== '') {
+                $groupSql = " GROUP BY " . $safeGroup;
+            }
+        }
+
+        $orderSql = '';
+        if (!empty($opts['orderBy'])) {
+            $safeOrder = self::sanitizeOrderBy($opts['orderBy']);
+            if ($safeOrder !== '') {
+                $orderSql = " ORDER BY " . $safeOrder;
+            }
+        }
+
+        // Paginated result wrapper
+        if (!empty($opts['paginate'])) {
+            $perPage = max(1, min(200, (int)$opts['paginate']));
+            $page = max(1, (int)($opts['page'] ?? 1));
+            $countSql = $groupSql !== ''
+                ? "SELECT COUNT(*) as total FROM (SELECT 1 FROM {$fromSql}{$whereSql}{$groupSql}) AS _grp"
+                : "SELECT COUNT(*) as total FROM {$fromSql}{$whereSql}";
+
+            try {
+                $cntStmt = $pdo->prepare($countSql);
+                $cntStmt->execute($params);
+                $total = (int)($cntStmt->fetch()['total'] ?? 0);
+            } catch (PDOException $e) {
+                $total = 0;
+            }
+
+            $lastPage = max(1, (int)ceil($total / $perPage));
+            $page = min($page, $lastPage);
+            $offset = ($page - 1) * $perPage;
+            $dataSql = "SELECT {$selectSql} FROM {$fromSql}{$whereSql}{$groupSql}{$orderSql} LIMIT {$perPage} OFFSET {$offset}";
+
+            try {
+                $stmt = $pdo->prepare($dataSql);
+                $stmt->execute($params);
+                $data = $stmt->fetchAll();
+            } catch (PDOException $e) {
+                $data = [];
+            }
+
+            return [
+                'data'         => $data,
+                'total'        => $total,
+                'per_page'     => $perPage,
+                'current_page' => $page,
+                'last_page'    => $lastPage,
+                'has_prev'     => $page > 1,
+                'has_next'     => $page < $lastPage,
+                'prev_page'    => max(1, $page - 1),
+                'next_page'    => min($lastPage, $page + 1),
+                'from'         => $total > 0 ? $offset + 1 : 0,
+                'to'           => min($total, $offset + count($data)),
+            ];
+        }
+
+        $sql = "SELECT {$selectSql} FROM {$fromSql}{$whereSql}{$groupSql}{$orderSql}";
+        if ($isFirst) {
             $sql .= " LIMIT 1";
-        } elseif ($limit !== null && $limit > 0) {
-            $sql .= " LIMIT " . (int)$limit;
-            if ($offset !== null && $offset >= 0) {
-                $sql .= " OFFSET " . (int)$offset;
+        } elseif (!empty($opts['limit']) && (int)$opts['limit'] > 0) {
+            $sql .= " LIMIT " . (int)$opts['limit'];
+            if (isset($opts['offset']) && (int)$opts['offset'] >= 0) {
+                $sql .= " OFFSET " . (int)$opts['offset'];
             }
         }
 
@@ -156,142 +284,293 @@ EOT;
             $stmt->execute($params);
             $rows = $stmt->fetchAll();
 
-            if ($first) {
+            if ($isFirst) {
                 return !empty($rows) ? (object)$rows[0] : null;
             }
             return $rows;
         } catch (PDOException $e) {
-            return $first ? null : [];
+            return $isFirst ? null : [];
         }
     }
 
-    private static function parseWhereClause(string $where, array &$params): string {
-        // Safe parameterization for `field = "val"` or `field LIKE "%val%"` or `field = 123`
-        $pattern = '/([a-zA-Z0-9_]+)\s*(=|!=|>|<|>=|<=|LIKE)\s*(?:"([^"]*)"|\'([^\']*)\'|([0-9\.]+))/i';
-        $result = preg_replace_callback($pattern, function($matches) use (&$params) {
-            $field = $matches[1];
-            $op = strtoupper($matches[2]);
-            $val = $matches[3] !== '' ? $matches[3] : ($matches[4] !== '' ? $matches[4] : $matches[5]);
-            $paramKey = ":p" . count($params);
-            $params[$paramKey] = $val;
-            return "`{$field}` {$op} {$paramKey}";
-        }, $where);
-
-        // Security validation: ensure no SQL injection payload remains
-        if (!empty($result)) {
-            $normalized = str_replace(['(', ')'], [' ( ', ' ) '], $result);
-            $tokens = preg_split('/\s+/', trim($normalized));
-            
-            $allowedKeywords = ['AND', 'OR', 'LIKE', 'NOT', 'IS', 'NULL', 'IN', 'BETWEEN', '=', '!=', '>', '<', '>=', '<=', '<=', '<>', '(', ')'];
-            
-            foreach ($tokens as $token) {
-                if ($token === '') continue;
-                
-                // 1. Check if placeholder
-                if (preg_match('/^:[a-zA-Z0-9_]+$/', $token)) {
-                    continue;
-                }
-                
-                // 2. Check if backticked field name
-                if (preg_match('/^`[a-zA-Z0-9_]+`$/', $token)) {
-                    continue;
-                }
-                
-                // 3. Check if number
-                if (is_numeric($token)) {
-                    continue;
-                }
-                
-                // 4. Check if allowed keyword/operator
-                if (in_array(strtoupper($token), $allowedKeywords)) {
-                    continue;
-                }
-                
-                // Reject query to prevent SQL Injection
-                throw new \Exception("Security Violation: Unsafe SQL token detected in WHERE clause: " . htmlspecialchars($token));
+    private static function quoteIdentifier(string $ident): string {
+        $parts = explode('.', trim($ident));
+        $quoted = [];
+        foreach ($parts as $p) {
+            if ($p === '*') {
+                $quoted[] = '*';
+            } else {
+                $clean = preg_replace('/[^a-zA-Z0-9_]/', '', $p);
+                if ($clean === '') return '';
+                $quoted[] = "`{$clean}`";
             }
         }
+        return implode('.', $quoted);
+    }
 
-        return $result ?: $where;
+    private static function buildJoinSql(array $joins): string {
+        $sql = '';
+        foreach ($joins as $j) {
+            $type = strtoupper((string)($j['type'] ?? 'INNER JOIN'));
+            if (!in_array($type, ['INNER JOIN', 'LEFT JOIN'], true)) {
+                $type = 'INNER JOIN';
+            }
+            $jTable = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($j['table'] ?? ''));
+            $left = self::quoteIdentifier((string)($j['left'] ?? ''));
+            $right = self::quoteIdentifier((string)($j['right'] ?? ''));
+            if ($jTable !== '' && $left !== '' && $right !== '') {
+                $sql .= " {$type} `{$jTable}` ON {$left} = {$right}";
+            }
+        }
+        return $sql;
+    }
+
+    private static function sanitizeSelect(string $select): string {
+        $parts = explode(',', $select);
+        $safe = [];
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if ($part === '') continue;
+
+            // Match aggregate: COUNT(*), SUM(col), AVG(col), MIN(col), MAX(col) [as alias]
+            if (preg_match('/^(COUNT|SUM|AVG|MIN|MAX)\(\s*(\*|[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s*\)(?:\s+as\s+([a-zA-Z_][a-zA-Z0-9_]*))?$/i', $part, $am)) {
+                $fn = strtoupper($am[1]);
+                $arg = $am[2] === '*' ? '*' : self::quoteIdentifier($am[2]);
+                $alias = !empty($am[3]) ? ' AS `' . $am[3] . '`' : '';
+                if ($arg !== '') {
+                    $safe[] = "{$fn}({$arg}){$alias}";
+                }
+                continue;
+            }
+
+            // Match column or table.* with optional AS alias
+            if (preg_match('/^(\*|[a-zA-Z_][a-zA-Z0-9_]*\.\*|[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)(?:\s+as\s+([a-zA-Z_][a-zA-Z0-9_]*))?$/i', $part, $cm)) {
+                $col = self::quoteIdentifier($cm[1]);
+                $alias = !empty($cm[2]) ? ' AS `' . $cm[2] . '`' : '';
+                if ($col !== '') {
+                    $safe[] = $col . $alias;
+                }
+            }
+        }
+        return !empty($safe) ? implode(', ', $safe) : '*';
+    }
+
+    private static function sanitizeGroupBy(string $groupBy): string {
+        $parts = explode(',', $groupBy);
+        $safe = [];
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if (preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/', $part)) {
+                $q = self::quoteIdentifier($part);
+                if ($q !== '') $safe[] = $q;
+            }
+        }
+        return implode(', ', $safe);
+    }
+
+    public static function paginate(string $table, ?string $where = null, ?string $orderBy = null, int $perPage = 10, int $page = 1): array {
+        $perPage = max(1, min(200, $perPage));
+        $page = max(1, $page);
+        $total = self::count($table, $where);
+        $lastPage = max(1, (int)ceil($total / $perPage));
+        if ($page > $lastPage) {
+            $page = $lastPage;
+        }
+        $offset = ($page - 1) * $perPage;
+        $data = self::query($table, $where, $orderBy, $perPage, $offset, false);
+        if (!is_array($data)) {
+            $data = [];
+        }
+
+        return [
+            'data'         => $data,
+            'total'        => $total,
+            'per_page'     => $perPage,
+            'current_page' => $page,
+            'last_page'    => $lastPage,
+            'has_prev'     => $page > 1,
+            'has_next'     => $page < $lastPage,
+            'prev_page'    => max(1, $page - 1),
+            'next_page'    => min($lastPage, $page + 1),
+            'from'         => $total > 0 ? $offset + 1 : 0,
+            'to'           => min($total, $offset + count($data)),
+        ];
+    }
+
+    public static function exists(string $table, string $where): bool {
+        return self::count($table, $where) > 0;
+    }
+
+    public static function getTables(): array {
+        $pdo = self::getPdo();
+        $driver = self::getDriver();
+        try {
+            if ($driver === 'sqlite') {
+                $stmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+                return $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            }
+            $stmt = $pdo->query("SHOW TABLES");
+            return $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    private static function sanitizeOrderBy(string $orderBy): string {
+        $parts = explode(',', $orderBy);
+        $safe = [];
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if (preg_match('/^([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)(?:\s+(ASC|DESC))?$/i', $part, $m)) {
+                $dir = isset($m[2]) ? strtoupper($m[2]) : 'ASC';
+                $col = self::quoteIdentifier($m[1]);
+                if ($col !== '') $safe[] = "{$col} {$dir}";
+            }
+        }
+        return implode(', ', $safe);
+    }
+
+    public static function parseWhereClause(string $where, array &$params): string {
+        $pattern = '/([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s*(=|!=|<>|>=|<=|>|<|LIKE)\s*(?:"(?<dq>[^"]*)"|\'(?<sq>[^\']*)\'|(?<param>:[a-zA-Z0-9_]+)|(?<num>-?[0-9]+(?:\.[0-9]+)?))/i';
+        $result = preg_replace_callback($pattern, function($matches) use (&$params) {
+            $field = self::quoteIdentifier($matches[1]);
+            $op = strtoupper($matches[2]);
+            if (isset($matches['param']) && $matches['param'] !== null) {
+                return "{$field} {$op} {$matches['param']}";
+            }
+            if (isset($matches['dq']) && $matches['dq'] !== null) {
+                $val = $matches['dq'];
+            } elseif (isset($matches['sq']) && $matches['sq'] !== null) {
+                $val = $matches['sq'];
+            } elseif (isset($matches['num']) && $matches['num'] !== null) {
+                $val = strpos($matches['num'], '.') !== false ? (float)$matches['num'] : (int)$matches['num'];
+            } else {
+                $val = '';
+            }
+            $paramKey = ":p" . count($params);
+            $params[$paramKey] = $val;
+            return "{$field} {$op} {$paramKey}";
+        }, $where, -1, $count, PREG_UNMATCHED_AS_NULL);
+
+        // Parameterize bare `field IS NULL` / `field IS NOT NULL`
+        $result = preg_replace_callback('/\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?)\s+IS\s+(NOT\s+)?NULL\b/i', function($m) {
+            return self::quoteIdentifier($m[1]) . ' IS ' . ($m[2] ?? '') . 'NULL';
+        }, (string)$result);
+
+        // Security validation: ensure no unparameterized SQL injection payload remains
+        $normalized = str_replace(['(', ')'], [' ( ', ' ) '], trim((string)$result));
+        if ($normalized === '') {
+            throw new \Exception("Security Violation: Empty WHERE clause.");
+        }
+
+        $tokens = preg_split('/\s+/', $normalized);
+        $allowedKeywords = ['AND', 'OR', 'LIKE', 'NOT', 'IS', 'NULL', '=', '!=', '>', '<', '>=', '<=', '<>', '(', ')'];
+
+        foreach ($tokens as $token) {
+            if ($token === '') continue;
+            if (preg_match('/^:[a-zA-Z0-9_]+$/', $token)) continue;
+            if (preg_match('/^`[a-zA-Z_][a-zA-Z0-9_]*`(?:\.`[a-zA-Z_][a-zA-Z0-9_]*`)?$/', $token)) continue;
+            if (is_numeric($token)) continue;
+            if (in_array(strtoupper($token), $allowedKeywords, true)) continue;
+
+            throw new \Exception("Security Violation: Unsafe SQL token detected in WHERE clause: " . htmlspecialchars($token));
+        }
+
+        return $result;
     }
 
     public static function ensureTableExists(string $table, array $data): void {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($tableClean === '') return;
+
         $driver = self::getDriver();
 
-        // 1. Check if table exists
-        $tableExists = false;
-        try {
-            if ($driver === 'sqlite') {
-                $stmt = $pdo->prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = :t");
-                $stmt->execute([':t' => $tableClean]);
-                $tableExists = (bool)$stmt->fetchColumn();
-            } else {
-                $stmt = $pdo->prepare("SHOW TABLES LIKE :t");
-                $stmt->execute([':t' => $tableClean]);
-                $tableExists = (bool)$stmt->fetchColumn();
-            }
-        } catch (\Throwable $e) {
+        // Check in-memory cache first
+        if (!isset(self::$knownTableCols[$tableClean])) {
             $tableExists = false;
-        }
-
-        if (!$tableExists) {
-            // Auto-create table on the fly
-            $colDefs = [];
-            if ($driver === 'sqlite') {
-                $colDefs[] = "`id` INTEGER PRIMARY KEY AUTOINCREMENT";
-                $colDefs[] = "`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP";
-                foreach ($data as $key => $val) {
-                    $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
-                    if ($cleanKey === 'id' || $cleanKey === 'created_at') continue;
-                    $type = is_numeric($val) ? 'REAL' : 'TEXT';
-                    $colDefs[] = "`{$cleanKey}` {$type}";
-                }
-                $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ")";
-            } else {
-                $colDefs[] = "`id` INT AUTO_INCREMENT PRIMARY KEY";
-                $colDefs[] = "`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP";
-                foreach ($data as $key => $val) {
-                    $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
-                    if ($cleanKey === 'id' || $cleanKey === 'created_at') continue;
-                    $type = is_numeric($val) ? 'DECIMAL(15,2)' : 'TEXT';
-                    $colDefs[] = "`{$cleanKey}` {$type}";
-                }
-                $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-            }
             try {
-                $pdo->exec($sql);
+                if ($driver === 'sqlite') {
+                    $stmt = $pdo->prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = :t");
+                    $stmt->execute([':t' => $tableClean]);
+                    $tableExists = (bool)$stmt->fetchColumn();
+                } else {
+                    $stmt = $pdo->prepare("SHOW TABLES LIKE :t");
+                    $stmt->execute([':t' => $tableClean]);
+                    $tableExists = (bool)$stmt->fetchColumn();
+                }
             } catch (\Throwable $e) {
-                // Ignore if already created
+                $tableExists = false;
             }
-            return;
+
+            if (!$tableExists) {
+                $colDefs = [];
+                $createdCols = ['id', 'created_at'];
+                if ($driver === 'sqlite') {
+                    $colDefs[] = "`id` INTEGER PRIMARY KEY AUTOINCREMENT";
+                    $colDefs[] = "`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP";
+                    foreach ($data as $key => $val) {
+                        $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+                        if ($cleanKey === '' || $cleanKey === 'id' || $cleanKey === 'created_at') continue;
+                        $type = is_numeric($val) ? 'REAL' : 'TEXT';
+                        $colDefs[] = "`{$cleanKey}` {$type}";
+                        $createdCols[] = strtolower($cleanKey);
+                    }
+                    $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ")";
+                } else {
+                    $colDefs[] = "`id` INT AUTO_INCREMENT PRIMARY KEY";
+                    $colDefs[] = "`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP";
+                    foreach ($data as $key => $val) {
+                        $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+                        if ($cleanKey === '' || $cleanKey === 'id' || $cleanKey === 'created_at') continue;
+                        $type = is_numeric($val) ? 'DECIMAL(15,2)' : 'TEXT';
+                        $colDefs[] = "`{$cleanKey}` {$type}";
+                        $createdCols[] = strtolower($cleanKey);
+                    }
+                    $sql = "CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $colDefs) . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+                }
+                try {
+                    $pdo->exec($sql);
+                    self::$knownTableCols[$tableClean] = $createdCols;
+                } catch (\Throwable $e) {
+                    // Ignore if already created concurrently
+                }
+                return;
+            }
+
+            // Load existing columns into cache
+            $existingCols = [];
+            try {
+                if ($driver === 'sqlite') {
+                    $colsStmt = $pdo->query("PRAGMA table_info(`{$tableClean}`)");
+                    while ($c = $colsStmt->fetch()) {
+                        $existingCols[] = strtolower($c['name']);
+                    }
+                } else {
+                    $colsStmt = $pdo->query("SHOW COLUMNS FROM `{$tableClean}`");
+                    while ($c = $colsStmt->fetch()) {
+                        $existingCols[] = strtolower($c['Field']);
+                    }
+                }
+                self::$knownTableCols[$tableClean] = $existingCols;
+            } catch (\Throwable $e) {
+                return;
+            }
         }
 
-        // 2. If table exists, check if any submitted column is missing and auto-alter
-        try {
-            $existingCols = [];
-            if ($driver === 'sqlite') {
-                $colsStmt = $pdo->query("PRAGMA table_info(`{$tableClean}`)");
-                while ($c = $colsStmt->fetch()) {
-                    $existingCols[] = strtolower($c['name']);
-                }
-            } else {
-                $colsStmt = $pdo->query("SHOW COLUMNS FROM `{$tableClean}`");
-                while ($c = $colsStmt->fetch()) {
-                    $existingCols[] = strtolower($c['Field']);
-                }
-            }
-
-            foreach ($data as $key => $val) {
-                $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
-                if (!in_array(strtolower($cleanKey), $existingCols, true)) {
-                    $type = is_numeric($val) ? ($driver === 'sqlite' ? 'REAL' : 'DECIMAL(15,2)') : 'TEXT';
+        // Auto-alter any missing columns
+        foreach ($data as $key => $val) {
+            $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+            if ($cleanKey === '') continue;
+            if (!in_array(strtolower($cleanKey), self::$knownTableCols[$tableClean], true)) {
+                $type = is_numeric($val) ? ($driver === 'sqlite' ? 'REAL' : 'DECIMAL(15,2)') : 'TEXT';
+                try {
                     $pdo->exec("ALTER TABLE `{$tableClean}` ADD COLUMN `{$cleanKey}` {$type}");
+                    self::$knownTableCols[$tableClean][] = strtolower($cleanKey);
+                } catch (\Throwable $e) {
+                    // Ignore
                 }
             }
-        } catch (\Throwable $e) {
-            // Ignore alter table exceptions
         }
     }
 
@@ -299,6 +578,8 @@ EOT;
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         $colClean = preg_replace('/[^a-zA-Z0-9_]/', '', $column);
+        if ($tableClean === '' || $colClean === '') return 0.0;
+
         $sql = "SELECT SUM(`{$colClean}`) as total FROM `{$tableClean}`";
         $params = [];
         if (!empty($where)) {
@@ -317,6 +598,8 @@ EOT;
     public static function count(string $table, ?string $where = null): int {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($tableClean === '') return 0;
+
         $sql = "SELECT COUNT(*) as total FROM `{$tableClean}`";
         $params = [];
         if (!empty($where)) {
@@ -335,21 +618,23 @@ EOT;
     public static function insert(string $table, array $data): bool {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        if (empty($data)) return false;
+        if ($tableClean === '' || empty($data)) return false;
 
-        // Auto-create table and columns if not existing
         self::ensureTableExists($tableClean, $data);
 
-        $fields = array_keys($data);
-        $cleanFields = array_map(fn($f) => "`" . preg_replace('/[^a-zA-Z0-9_]/', '', $f) . "`", $fields);
-        $placeholders = array_map(fn($f) => ":" . preg_replace('/[^a-zA-Z0-9_]/', '', $f), $fields);
-
-        $sql = "INSERT INTO `{$tableClean}` (" . implode(', ', $cleanFields) . ") VALUES (" . implode(', ', $placeholders) . ")";
-        
+        $cleanFields = [];
+        $placeholders = [];
         $params = [];
         foreach ($data as $key => $val) {
-            $params[":" . preg_replace('/[^a-zA-Z0-9_]/', '', $key)] = $val;
+            $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+            if ($cleanKey === '') continue;
+            $cleanFields[] = "`{$cleanKey}`";
+            $placeholders[] = ":{$cleanKey}";
+            $params[":{$cleanKey}"] = $val;
         }
+        if (empty($cleanFields)) return false;
+
+        $sql = "INSERT INTO `{$tableClean}` (" . implode(', ', $cleanFields) . ") VALUES (" . implode(', ', $placeholders) . ")";
 
         try {
             $stmt = $pdo->prepare($sql);
@@ -359,19 +644,23 @@ EOT;
         }
     }
 
-    public static function update(string $table, array $data, string $where, array $whereContext = []): bool {
+    public static function update(string $table, array $data, string $where): bool {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
-        if (empty($data)) return false;
+        if ($tableClean === '' || empty($data)) return false;
+
+        self::ensureTableExists($tableClean, $data);
 
         $setParts = [];
         $params = [];
         foreach ($data as $key => $val) {
             $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
+            if ($cleanKey === '' || $cleanKey === 'id') continue;
             $paramName = ":set_" . $cleanKey;
             $setParts[] = "`{$cleanKey}` = {$paramName}";
             $params[$paramName] = $val;
         }
+        if (empty($setParts)) return false;
 
         $parsedWhere = self::parseWhereClause($where, $params);
         $sql = "UPDATE `{$tableClean}` SET " . implode(', ', $setParts) . " WHERE " . $parsedWhere;
@@ -387,9 +676,10 @@ EOT;
     public static function delete(string $table, string $where): bool {
         $pdo = self::getPdo();
         $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($tableClean === '') return false;
+
         $params = [];
         $parsedWhere = self::parseWhereClause($where, $params);
-
         if (empty($parsedWhere)) return false;
 
         $sql = "DELETE FROM `{$tableClean}` WHERE " . $parsedWhere;

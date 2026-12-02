@@ -3,6 +3,7 @@
 namespace OneWeb\Engine;
 
 class OneWeb {
+    public const VERSION = '2.0.0';
     private static array $config = [];
     private static ?string $rootDir = null;
 
@@ -21,26 +22,166 @@ class OneWeb {
 
     public static function boot(array $config): void {
         self::$config = $config;
-        Database::init($config['db'] ?? []);
+        if (!empty($config['timezone'])) {
+            @date_default_timezone_set((string)$config['timezone']);
+        }
+        Database::init($config['db'] ?? $config);
         FormHandler::handlePostRequest();
+    }
+
+    /**
+     * Resolve a request URI path to a .one template and extract dynamic route parameters e.g. /blog/[slug].one.
+     *
+     * @return array{found: bool, view: ?string, params: array<string, string>, status: int}
+     */
+    public static function resolveRoute(string $rootDir, string $requestUri): array {
+        $requestPath = parse_url($requestUri, PHP_URL_PATH) ?: '/';
+        $cleanPath = trim($requestPath, '/');
+        $publicDir = rtrim($rootDir, '/\\') . '/public';
+
+        if ($cleanPath === '' || $cleanPath === 'index.php') {
+            $index = $publicDir . '/index.one';
+            return [
+                'found'  => file_exists($index),
+                'view'   => file_exists($index) ? $index : null,
+                'params' => [],
+                'status' => file_exists($index) ? 200 : 404,
+            ];
+        }
+
+        // Normalize optional .one suffix cleanly
+        $cleanNoExt = preg_replace('/\.one$/i', '', $cleanPath);
+        $segments = array_values(array_filter(explode('/', $cleanNoExt), fn($s) => $s !== ''));
+
+        // Reject hidden/internal segments or traversal attempts
+        foreach ($segments as $seg) {
+            if ($seg === '..' || $seg === '.' || str_starts_with($seg, '.')) {
+                return ['found' => false, 'view' => null, 'params' => [], 'status' => 404];
+            }
+        }
+
+        $firstSeg = strtolower($segments[0] ?? '');
+        if (in_array($firstSeg, ['includes', 'layouts', 'components'], true)) {
+            return ['found' => false, 'view' => null, 'params' => [], 'status' => 404];
+        }
+
+        // 1. Direct static file matches
+        $directCandidates = [
+            $publicDir . '/' . $cleanNoExt . '.one',
+            $publicDir . '/' . $cleanNoExt . '/index.one',
+            rtrim($rootDir, '/\\') . '/views/' . $cleanNoExt . '.one',
+        ];
+        foreach ($directCandidates as $candidate) {
+            if (file_exists($candidate) && !is_dir($candidate)) {
+                return [
+                    'found'  => true,
+                    'view'   => $candidate,
+                    'params' => [],
+                    'status' => 200,
+                ];
+            }
+        }
+
+        // 2. Dynamic parameterized route matching e.g. public/blog/[slug].one or public/users/[id]/edit.one
+        $params = [];
+        $matched = self::matchDynamicRoute($publicDir, $segments, 0, $params);
+        if ($matched !== null) {
+            return [
+                'found'  => true,
+                'view'   => $matched,
+                'params' => $params,
+                'status' => 200,
+            ];
+        }
+
+        // 3. 404 Not Found
+        $custom404 = $publicDir . '/404.one';
+        return [
+            'found'  => false,
+            'view'   => file_exists($custom404) ? $custom404 : null,
+            'params' => [],
+            'status' => 404,
+        ];
+    }
+
+    private static function matchDynamicRoute(string $currentDir, array $segments, int $index, array &$params): ?string {
+        if (!is_dir($currentDir)) {
+            return null;
+        }
+
+        $seg = $segments[$index];
+        $isLast = ($index === count($segments) - 1);
+
+        if ($isLast) {
+            // Exact file
+            $exactFile = $currentDir . '/' . $seg . '.one';
+            if (file_exists($exactFile) && !is_dir($exactFile)) {
+                return $exactFile;
+            }
+            // Directory index.one
+            $dirIndex = $currentDir . '/' . $seg . '/index.one';
+            if (file_exists($dirIndex) && !is_dir($dirIndex)) {
+                return $dirIndex;
+            }
+        } else {
+            // Exact directory traversal
+            $exactDir = $currentDir . '/' . $seg;
+            if (is_dir($exactDir)) {
+                $res = self::matchDynamicRoute($exactDir, $segments, $index + 1, $params);
+                if ($res !== null) return $res;
+            }
+        }
+
+        // Scan for [param].one or [param]/ directory
+        $entries = @scandir($currentDir);
+        if (!$entries) return null;
+
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') continue;
+
+            if ($isLast && preg_match('/^\[([a-zA-Z_][a-zA-Z0-9_]*)\]\.one$/', $entry, $m)) {
+                $params[$m[1]] = $seg;
+                return $currentDir . '/' . $entry;
+            }
+
+            if (is_dir($currentDir . '/' . $entry) && preg_match('/^\[([a-zA-Z_][a-zA-Z0-9_]*)\]$/', $entry, $m)) {
+                $nestedParams = $params;
+                $nestedParams[$m[1]] = $seg;
+                if ($isLast) {
+                    $dynIndex = $currentDir . '/' . $entry . '/index.one';
+                    if (file_exists($dynIndex) && !is_dir($dynIndex)) {
+                        $params = $nestedParams;
+                        return $dynIndex;
+                    }
+                } else {
+                    $res = self::matchDynamicRoute($currentDir . '/' . $entry, $segments, $index + 1, $nestedParams);
+                    if ($res !== null) {
+                        $params = $nestedParams;
+                        return $res;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function render(string $viewPath, array $context = []): string {
         if (!file_exists($viewPath)) {
-            return "<div style='color:red; font-family:sans-serif; padding:2rem;'>
+            return "<div style='color:#991b1b; font-family:sans-serif; padding:2rem;'>
                 <h2>OneWeb Engine Error</h2>
                 <p>Template file not found: <strong>" . htmlspecialchars($viewPath) . "</strong></p>
             </div>";
         }
 
-        $viewsDir = self::$config['views_dir'] ?? (dirname($viewPath));
+        $viewsDir = self::$config['views_dir'] ?? dirname($viewPath);
         $cacheDir = self::getRootDir() . '/oneweb/cache';
         if (!is_dir($cacheDir)) {
             @mkdir($cacheDir, 0777, true);
         }
 
         $fileMtime = filemtime($viewPath);
-        $cacheKey = md5($viewPath . '_' . $fileMtime);
+        $cacheKey = md5(self::VERSION . '_' . $viewPath . '_' . $fileMtime);
         $cacheFile = $cacheDir . '/' . $cacheKey . '.ast';
 
         $debug = self::$config['debug'] ?? true;
@@ -59,10 +200,18 @@ class OneWeb {
         $renderer = new Renderer($viewsDir);
         $output = $renderer->renderNodes($ast, $context);
 
+        if ($renderer->isJsonResponse()) {
+            return $output;
+        }
+
         return self::injectEngineAssets($output);
     }
 
     private static function injectEngineAssets(string $html): string {
+        $trimmed = ltrim($html);
+        if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+            return $html;
+        }
         if (strpos($html, 'cdn.tailwindcss.com') !== false) {
             return $html;
         }
@@ -90,43 +239,120 @@ class OneWeb {
 
         $spaScript = "<script>\n"
                    . "document.addEventListener('DOMContentLoaded', () => {\n"
+                   . "    function showToast(msg, ok = true) {\n"
+                   . "        const old = document.getElementById('oneweb-toast');\n"
+                   . "        if (old) old.remove();\n"
+                   . "        const el = document.createElement('div');\n"
+                   . "        el.id = 'oneweb-toast';\n"
+                   . "        el.className = 'fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg text-sm font-medium ' + (ok ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-900');\n"
+                   . "        el.textContent = msg;\n"
+                   . "        document.body.appendChild(el);\n"
+                   . "        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);\n"
+                   . "    }\n\n"
+                   . "    function swapSelector(url, selector, push = false) {\n"
+                   . "        return fetch(url).then(r => r.text()).then(html => {\n"
+                   . "            const doc = new DOMParser().parseFromString(html, 'text/html');\n"
+                   . "            const fresh = doc.querySelector(selector);\n"
+                   . "            const cur = document.querySelector(selector);\n"
+                   . "            if (fresh && cur) {\n"
+                   . "                cur.innerHTML = fresh.innerHTML;\n"
+                   . "                document.dispatchEvent(new CustomEvent('oneweb:navigated'));\n"
+                   . "            }\n"
+                   . "            if (push) history.replaceState({}, '', url);\n"
+                   . "        });\n"
+                   . "    }\n\n"
+                   . "    // Modal open / close & backdrop dismiss\n"
+                   . "    document.addEventListener('click', e => {\n"
+                   . "        const opener = e.target.closest('[data-oneweb-open]');\n"
+                   . "        if (opener) {\n"
+                   . "            const m = document.getElementById(opener.getAttribute('data-oneweb-open'));\n"
+                   . "            if (m) m.classList.remove('hidden');\n"
+                   . "            return;\n"
+                   . "        }\n"
+                   . "        const closer = e.target.closest('[data-oneweb-close]');\n"
+                   . "        if (closer) {\n"
+                   . "            const m = document.getElementById(closer.getAttribute('data-oneweb-close'));\n"
+                   . "            if (m) m.classList.add('hidden');\n"
+                   . "            return;\n"
+                   . "        }\n"
+                   . "        if (e.target.matches('[data-oneweb-modal]')) {\n"
+                   . "            e.target.classList.add('hidden');\n"
+                   . "        }\n"
+                   . "    });\n\n"
+                   . "    // AJAX Form Submissions (<form @insert=... ajax target=\"#list\" reset>)\n"
+                   . "    document.addEventListener('submit', e => {\n"
+                   . "        const form = e.target.closest('form[data-oneweb-ajax=\"1\"]');\n"
+                   . "        if (!form) return;\n"
+                   . "        e.preventDefault();\n"
+                   . "        const fd = new FormData(form);\n"
+                   . "        fetch(location.href, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })\n"
+                   . "            .then(r => r.json())\n"
+                   . "            .then(data => {\n"
+                   . "                if (data.checkout_url) { window.location.href = data.checkout_url; return; }\n"
+                   . "                showToast(data.message || (data.ok ? 'Saved!' : 'Error'), !!data.ok);\n"
+                   . "                if (data.ok) {\n"
+                   . "                    if (form.getAttribute('data-oneweb-reset') === '1') form.reset();\n"
+                   . "                    const tgt = form.getAttribute('data-oneweb-target') || 'main';\n"
+                   . "                    swapSelector(location.href, tgt);\n"
+                   . "                }\n"
+                   . "            })\n"
+                   . "            .catch(() => showToast('Request failed.', false));\n"
+                   . "    });\n\n"
+                   . "    // Debounced Live Search Inputs (<one-input name=\"q\" live-target=\"#results\" />)\n"
+                   . "    let liveTimer = null;\n"
+                   . "    document.addEventListener('input', e => {\n"
+                   . "        const inp = e.target.closest('[data-oneweb-live]');\n"
+                   . "        if (!inp) return;\n"
+                   . "        const tgt = inp.getAttribute('data-oneweb-live');\n"
+                   . "        const param = inp.getAttribute('name') || 'q';\n"
+                   . "        clearTimeout(liveTimer);\n"
+                   . "        liveTimer = setTimeout(() => {\n"
+                   . "            const u = new URL(location.href);\n"
+                   . "            if (inp.value) u.searchParams.set(param, inp.value); else u.searchParams.delete(param);\n"
+                   . "            u.searchParams.delete('page');\n"
+                   . "            swapSelector(u.pathname + u.search, tgt, true);\n"
+                   . "        }, 250);\n"
+                   . "    });\n\n"
+                   . "    if (!document.querySelector('main')) return;\n"
                    . "    const pBar = document.createElement('div');\n"
                    . "    pBar.id = 'oneweb-progress';\n"
-                   . "    pBar.style.cssText = 'position:fixed;top:0;left:0;height:3px;width:0%;background:linear-gradient(90deg,#6366f1,#c084fc,#f472b6);z-index:9999;transition:width 0.3s ease, opacity 0.3s ease;box-shadow:0 0 10px #6366f1;';\n"
+                   . "    pBar.style.cssText = 'position:fixed;top:0;left:0;height:3px;width:0%;background:linear-gradient(90deg,#2563eb,#6366f1);z-index:9999;transition:width 0.3s ease, opacity 0.3s ease;opacity:0;';\n"
                    . "    document.body.appendChild(pBar);\n\n"
                    . "    function loadPage(url, push = true) {\n"
                    . "        pBar.style.opacity = '1';\n"
                    . "        pBar.style.width = '40%';\n"
                    . "        fetch(url)\n"
-                   . "            .then(res => res.text())\n"
+                   . "            .then(res => {\n"
+                   . "                if (!res.ok) throw new Error('HTTP ' + res.status);\n"
+                   . "                return res.text();\n"
+                   . "            })\n"
                    . "            .then(html => {\n"
-                   . "                pBar.style.width = '90%';\n"
                    . "                const parser = new DOMParser();\n"
                    . "                const doc = parser.parseFromString(html, 'text/html');\n"
-                   . "                if (doc.title) document.title = doc.title;\n"
                    . "                const newMain = doc.querySelector('main');\n"
                    . "                const currentMain = document.querySelector('main');\n"
-                   . "                if (newMain && currentMain) {\n"
-                   . "                    currentMain.style.opacity = '0';\n"
-                   . "                    setTimeout(() => {\n"
-                   . "                        currentMain.innerHTML = newMain.innerHTML;\n"
-                   . "                        const scripts = currentMain.querySelectorAll('script');\n"
-                   . "                        scripts.forEach(s => {\n"
-                   . "                            const ns = document.createElement('script');\n"
-                   . "                            Array.from(s.attributes).forEach(a => ns.setAttribute(a.name, a.value));\n"
-                   . "                            ns.appendChild(document.createTextNode(s.innerHTML));\n"
-                   . "                            s.parentNode.replaceChild(ns, s);\n"
-                   . "                        });\n"
-                   . "                        document.dispatchEvent(new CustomEvent('oneweb:navigated'));\n"
-                   . "                        currentMain.style.opacity = '1';\n"
-                   . "                    }, 120);\n"
+                   . "                if (!newMain || !currentMain) {\n"
+                   . "                    window.location.href = url;\n"
+                   . "                    return;\n"
                    . "                }\n"
+                   . "                pBar.style.width = '90%';\n"
+                   . "                if (doc.title) document.title = doc.title;\n"
+                   . "                currentMain.style.opacity = '0';\n"
+                   . "                setTimeout(() => {\n"
+                   . "                    currentMain.innerHTML = newMain.innerHTML;\n"
+                   . "                    const scripts = currentMain.querySelectorAll('script');\n"
+                   . "                    scripts.forEach(s => {\n"
+                   . "                        const ns = document.createElement('script');\n"
+                   . "                        Array.from(s.attributes).forEach(a => ns.setAttribute(a.name, a.value));\n"
+                   . "                        ns.appendChild(document.createTextNode(s.innerHTML));\n"
+                   . "                        s.parentNode.replaceChild(ns, s);\n"
+                   . "                    });\n"
+                   . "                    document.dispatchEvent(new CustomEvent('oneweb:navigated'));\n"
+                   . "                    currentMain.style.opacity = '1';\n"
+                   . "                }, 100);\n"
                    . "                if (push) history.pushState({}, '', url);\n"
                    . "                pBar.style.width = '100%';\n"
-                   . "                setTimeout(() => {\n"
-                   . "                    pBar.style.opacity = '0';\n"
-                   . "                    pBar.style.width = '0%';\n"
-                   . "                }, 200);\n"
+                   . "                setTimeout(() => { pBar.style.opacity = '0'; pBar.style.width = '0%'; }, 200);\n"
                    . "                if (url.includes('#')) {\n"
                    . "                    const hash = url.split('#')[1];\n"
                    . "                    const target = document.getElementById(hash);\n"
@@ -141,10 +367,19 @@ class OneWeb {
                    . "            });\n"
                    . "    }\n\n"
                    . "    document.addEventListener('click', e => {\n"
+                   . "        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;\n"
                    . "        const link = e.target.closest('a');\n"
                    . "        if (!link) return;\n"
+                   . "        const pageTarget = link.getAttribute('data-oneweb-page-target');\n"
+                   . "        if (pageTarget) {\n"
+                   . "            e.preventDefault();\n"
+                   . "            swapSelector(link.getAttribute('href'), pageTarget, true);\n"
+                   . "            return;\n"
+                   . "        }\n"
+                   . "        if (link.hasAttribute('download') || link.hasAttribute('data-no-spa') || link.getAttribute('target') === '_blank') return;\n"
                    . "        const href = link.getAttribute('href');\n"
-                   . "        if (!href || href.startsWith('#') || href.startsWith('http') || href.startsWith('javascript:')) return;\n"
+                   . "        if (!href || href.startsWith('#') || href.startsWith('http') || href.startsWith('//') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return;\n"
+                   . "        if (/\\.(png|jpe?g|gif|webp|svg|pdf|zip|csv|docx?|xlsx?)$/i.test(href.split('?')[0])) return;\n"
                    . "        e.preventDefault();\n"
                    . "        loadPage(href);\n"
                    . "    });\n\n"

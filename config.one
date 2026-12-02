@@ -39,3 +39,29 @@
     auto_escape = true
     csrf_token  = true
 @endsecurity
+
+# ------------------------------------------------------------------
+# 5. Mail Configuration (@mail ... @endmail)
+# ------------------------------------------------------------------
+@mail
+    driver     = "log"
+    from_email = "noreply@oneweb.test"
+    from_name  = "OneWeb Portal"
+    # host       = "smtp.mailtrap.io"
+    # port       = 587
+    # encryption = "tls"
+    # username   = ""
+    # password   = ""
+@endmail
+
+# ------------------------------------------------------------------
+# 6. Payment Gateway Configuration (@payment ... @endpayment)
+# ------------------------------------------------------------------
+@payment
+    gateway  = "sandbox"
+    currency = "USD"
+    sandbox  = true
+    # stripe_secret          = "sk_test_..."
+    # sslcommerz_store_id    = ""
+    # sslcommerz_store_passwd = ""
+@endpayment

@@ -21,7 +21,7 @@
                     </span>
                     <div class="flex items-center gap-2">
                         <span class="text-xl font-extrabold tracking-tight text-gray-900">OneWeb</span>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">v1.1</span>
+                        <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">v2.0</span>
                     </div>
                 </a>
 

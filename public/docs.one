@@ -50,7 +50,7 @@
                     <div class="pt-4 border-t border-gray-100 text-[11px] text-gray-500 space-y-1.5 px-2">
                         <div class="flex items-center justify-between">
                             <span>Framework Version</span>
-                            <span class="text-blue-600 font-mono font-bold">v1.1 Stable</span>
+                            <span class="text-blue-600 font-mono font-bold">v2.0 Stable</span>
                         </div>
                         <div class="flex items-center justify-between">
                             <span>Design System</span>
@@ -81,19 +81,25 @@
 
                     <div class="space-y-2">
                         <h4 class="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                            <i class="fa-solid fa-folder-tree text-blue-500"></i> 1.1 Project Structure
+                            <i class="fa-solid fa-folder-tree text-blue-500"></i> 1.1 Project Structure &amp; Dynamic Routing
                         </h4>
                         <div class="bg-gray-50 text-gray-800 rounded-xl p-4 font-mono text-xs border border-gray-200 leading-relaxed">
                             my-project/<br>
                             ├── public/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Public web root (File-based routes resolve here)<br>
                             │ &nbsp;&nbsp;├── index.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Resolves to /<br>
                             │ &nbsp;&nbsp;├── docs.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Resolves to /docs<br>
+                            │ &nbsp;&nbsp;├── blog/[slug].one &nbsp;&nbsp;&nbsp;&lt;-- Dynamic route /blog/my-post (&#123;&#123; params.slug &#125;&#125;)<br>
+                            │ &nbsp;&nbsp;├── layouts/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Reusable master layouts (&#64;layout, &#64;yield)<br>
+                            │ &nbsp;&nbsp;├── components/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Custom HTML tags (e.g. &lt;price-tag /&gt;)<br>
                             │ &nbsp;&nbsp;├── uploads/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Auto-created file and image upload storage<br>
                             │ &nbsp;&nbsp;└── includes/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Shared template partials (header.one, footer.one)<br>
                             ├── oneweb/engine/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Core Engine (Lexer, Parser, Renderer, Database)<br>
-                            ├── config.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Database connection configuration<br>
+                            ├── config.one &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Database &amp; app configuration<br>
                             └── oneweb.sqlite &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&lt;-- Embedded SQLite database file
                         </div>
+                        <p class="text-xs text-gray-600 pt-1">
+                            <strong>CLI Generators:</strong> Run <code>php bin/oneweb make:page about</code>, <code>make:component price-tag</code>, <code>make:layout main</code>, <code>db:status</code>, or <code>test</code>.
+                        </p>
                     </div>
                 </section>
 
@@ -149,12 +155,14 @@
                     </div>
 
                     <div class="space-y-2 pt-3 border-t border-gray-100">
-                        <h4 class="text-sm font-semibold text-gray-900">Inline Mathematical Expressions</h4>
-                        <p class="text-gray-600 text-xs">Calculate balances, totals, and arithmetic directly in your templates:</p>
-                        <div class="bg-gray-50 rounded-lg p-3.5 font-mono text-xs border border-gray-200">
-                            Total Balance: &#123;&#123; balance - debit | money &#125;&#125;<br>
-                            Subtotal: &#123;&#123; price * quantity | money &#125;&#125;<br>
-                            Collection Sum: &#123;&#123; transactions.sum('amount') | money &#125;&#125;
+                        <h4 class="text-sm font-semibold text-gray-900">Inline Math, Control Flow &amp; Extra Filters</h4>
+                        <p class="text-gray-600 text-xs">Additional helpers: <code>| default('N/A')</code>, <code>| limit(100)</code>, <code>| slug</code>, <code>| title</code>, <code>| nl2br</code>, <code>| json</code>, plus <code>&#123;&#33;&#33; html &#33;&#33;&#125;</code> for raw output and <code>&#64;elseif</code> / <code>&#64;forelse</code>:</p>
+                        <div class="bg-gray-50 rounded-lg p-3.5 font-mono text-xs border border-gray-200 leading-relaxed">
+                            &#64;set discount = 50<br>
+                            Total Balance: &#123;&#123; (balance - debit) - discount | money &#125;&#125;<br>
+                            Collection Sum: &#123;&#123; transactions.sum('amount') | money &#125;&#125;<br>
+                            URL Param: &#123;&#123; request.q | default('All Items') &#125;&#125;<br>
+                            Loop Counter: &#123;&#123; loop.index &#125;&#125; of &#123;&#123; loop.count &#125;&#125;
                         </div>
                     </div>
                 </section>
@@ -186,6 +194,14 @@
                         &nbsp;&nbsp;<span class="text-purple-600 font-bold">&#64;endforeach</span><br>
                         &lt;/<span class="text-blue-600">div</span>&gt;
                     </div>
+
+                    <div class="pt-2 text-xs text-gray-600 space-y-1.5">
+                        <div><strong>Single-Line Query:</strong> <code>&#64;fetch post from posts where slug = &#123;&#123; params.slug &#125;&#125; first</code></div>
+                        <div><strong>Relational Joins &amp; Grouping:</strong> <code>&#64;fetch orders from orders left join users on orders.user_id = users.id select orders.*, users.name as customer order by orders.id desc</code></div>
+                        <div><strong>Aggregates:</strong> <code>&#64;fetch stats from orders select category, count(*) as qty, sum(total) as revenue group by category</code></div>
+                        <div><strong>Automatic Pagination:</strong> <code>&#64;fetch posts from posts order by id desc paginate 10</code> paired with <code>&lt;one-pagination /&gt;</code></div>
+                        <div><strong>External API &amp; JSON:</strong> <code>&#64;http get items from "https://api.example.com/items"</code> and <code>&#64;json items</code>.</div>
+                    </div>
                 </section>
 
                 <!-- SECTION 4: Forms & Auto-Schema -->
@@ -211,8 +227,11 @@
                     </div>
 
                     <div class="pt-2 text-xs text-gray-600 space-y-1">
-                        <div><strong>Update:</strong> <code>&lt;form &#64;update="products" where="id = &#123;&#123; item.id &#125;&#125;"&gt;</code></div>
-                        <div><strong>Delete:</strong> <code>&lt;form &#64;delete="products" where="id = &#123;&#123; item.id &#125;&#125;"&gt;</code></div>
+                        <div><strong>Mass Assignment Filter:</strong> <code>&lt;form &#64;insert="users" fields="name,email" validate="email|required|email|unique:users,email"&gt;</code></div>
+                        <div><strong>Owner &amp; Role Authorization:</strong> <code>&lt;form &#64;insert="posts" owner="user_id"&gt;</code> and <code>&lt;button &#64;delete="posts" where="id = &#123;&#123; post.id &#125;&#125;" allow="role:admin|owner:user_id"&gt;Delete&lt;/button&gt;</code></div>
+                        <div><strong>Live AJAX Updates:</strong> <code>&lt;form &#64;insert="todos" ajax target="#todo-list" reset&gt;</code> updates parts of the page without reloading.</div>
+                        <div><strong>Instant Email Notifications:</strong> <code>&lt;form &#64;insert="inquiries" mail="admin@site.com" mail-subject="New Inquiry"&gt;</code> or standalone <code>&#64;mail to="..." subject="..." ... &#64;endmail</code>.</div>
+                        <div><strong>Built-in Payments:</strong> <code>&lt;form &#64;pay="orders" gateway="sandbox" amount="49.99" currency="USD" redirect="/thanks"&gt;</code> (supports Sandbox, Stripe, and SSLCommerz via <code>config.one</code>).</div>
                     </div>
                 </section>
 
@@ -264,6 +283,12 @@
                         </div>
 
                         <div class="pt-2 border-t border-gray-200">
+                            <span class="text-gray-500">// Protect an entire page with authentication or role guard:</span><br>
+                            <span class="text-purple-600 font-bold">&#64;protect</span> <span class="text-emerald-700">"/login"</span> <span class="text-gray-600">role</span>=<span class="text-emerald-700">"admin,editor"</span><br><br>
+                            <span class="text-gray-500">// Role-based template visibility:</span><br>
+                            <span class="text-purple-600 font-bold">&#64;role</span> <span class="text-emerald-700">"admin"</span><br>
+                            &nbsp;&nbsp;&lt;<span class="text-blue-600">a</span> <span class="text-gray-600">href</span>=<span class="text-emerald-700">"/admin"</span>&gt;Admin Dashboard&lt;/<span class="text-blue-600">a</span>&gt;<br>
+                            <span class="text-purple-600 font-bold">&#64;endrole</span><br><br>
                             <span class="text-gray-500">// Conditional display based on authentication:</span><br>
                             <span class="text-purple-600 font-bold">&#64;auth</span><br>
                             &nbsp;&nbsp;Welcome back, &#123;&#123; auth.user.email &#125;&#125;!<br>
@@ -292,8 +317,12 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
                         <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                            <span class="text-blue-600 font-bold">&lt;one-table from="table" /&gt;</span><br>
-                            Renders a responsive, formatted data table directly from your database.
+                            <span class="text-blue-600 font-bold">&lt;one-table from="table" delete="true" /&gt;</span><br>
+                            Renders a responsive data table with optional signed delete action buttons.
+                        </div>
+                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                            <span class="text-blue-600 font-bold">&lt;one-pagination /&gt;</span><br>
+                            Automatic page navigation links for paginated <code>&#64;query</code> or <code>&#64;fetch</code> results.
                         </div>
                         <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
                             <span class="text-blue-600 font-bold">&lt;one-toast /&gt;</span><br>
@@ -304,16 +333,12 @@
                             Clean content card with optional title, price, and badge slots.
                         </div>
                         <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                            <span class="text-blue-600 font-bold">&lt;one-button&gt;</span><br>
-                            Clean buttons supporting primary, secondary, outline, and danger variants.
+                            <span class="text-blue-600 font-bold">&lt;one-modal id="edit" title="Edit"&gt;</span><br>
+                            Accessible modal dialogs opened effortlessly via <code>&lt;one-button open="edit"&gt;</code>.
                         </div>
                         <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                            <span class="text-blue-600 font-bold">&lt;one-input&gt;</span><br>
-                            Form input wrapper with automatic label and validation feedback.
-                        </div>
-                        <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                            <span class="text-blue-600 font-bold">&lt;one-badge&gt;</span><br>
-                            Pill badges for status indicators (success, warning, info, danger).
+                            <span class="text-blue-600 font-bold">&lt;one-input live-target="#results" /&gt;</span><br>
+                            Built-in debounced live search filtering along with <code>&lt;one-textarea&gt;</code> &amp; <code>&lt;one-select&gt;</code>.
                         </div>
                     </div>
                 </section>

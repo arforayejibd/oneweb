@@ -41,7 +41,7 @@
             <div class="border-t border-gray-200 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-4">
                 <span>&copy; 2026 OneWeb. Released under the open-source MIT License.</span>
                 <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-gray-200 text-gray-700 font-medium">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Engine Active (v1.1)
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Engine Active (v2.0)
                 </span>
             </div>
         </div>
