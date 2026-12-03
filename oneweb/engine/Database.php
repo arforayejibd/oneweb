@@ -553,7 +553,7 @@ EOT;
                     foreach ($data as $key => $val) {
                         $cleanKey = preg_replace('/[^a-zA-Z0-9_]/', '', $key);
                         if ($cleanKey === '' || $cleanKey === 'id' || $cleanKey === 'created_at') continue;
-                        $type = is_numeric($val) ? 'DECIMAL(15,2)' : 'TEXT';
+                        $type = is_numeric($val) ? 'DECIMAL(15,2)' : ((is_string($val) && strlen($val) > 255) ? 'LONGTEXT' : 'TEXT');
                         $colDefs[] = "`{$cleanKey}` {$type}";
                         $createdCols[] = strtolower($cleanKey);
                     }
@@ -602,6 +602,53 @@ EOT;
                 }
             }
         }
+    }
+
+    public static function ensureSchema(string $table, array $columns, array $uniqueKeys = []): void {
+        $pdo = self::getPdo();
+        $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($tableClean === '' || empty($columns)) return;
+        $driver = self::getDriver();
+
+        $defs = $driver === 'sqlite'
+            ? ['`id` INTEGER PRIMARY KEY AUTOINCREMENT', '`created_at` DATETIME DEFAULT CURRENT_TIMESTAMP']
+            : ['`id` INT AUTO_INCREMENT PRIMARY KEY', '`created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP'];
+
+        foreach ($columns as $col => $kind) {
+            $cleanCol = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$col);
+            if ($cleanCol === '' || $cleanCol === 'id' || $cleanCol === 'created_at') continue;
+            $k = strtolower((string)$kind);
+            $sqlType = match ($k) {
+                'int', 'integer' => $driver === 'sqlite' ? 'INTEGER DEFAULT 0' : 'INT DEFAULT 0',
+                'bool', 'boolean' => $driver === 'sqlite' ? 'INTEGER DEFAULT 0' : 'TINYINT(1) DEFAULT 0',
+                'decimal', 'money' => $driver === 'sqlite' ? 'REAL DEFAULT 0' : 'DECIMAL(15,2) DEFAULT 0',
+                'longtext', 'rich' => $driver === 'sqlite' ? 'TEXT' : 'LONGTEXT',
+                'string', 'varchar' => $driver === 'sqlite' ? 'TEXT' : 'VARCHAR(255)',
+                default => 'TEXT',
+            };
+            $defs[] = "`{$cleanCol}` {$sqlType}";
+        }
+
+        if ($driver === 'sqlite') {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $defs) . ")");
+            foreach ($uniqueKeys as $uk) {
+                $ukClean = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$uk);
+                if ($ukClean !== '') {
+                    try {
+                        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS `idx_{$tableClean}_{$ukClean}_unique` ON `{$tableClean}` (`{$ukClean}`)");
+                    } catch (\Throwable $e) {}
+                }
+            }
+        } else {
+            foreach ($uniqueKeys as $uk) {
+                $ukClean = preg_replace('/[^a-zA-Z0-9_]/', '', (string)$uk);
+                if ($ukClean !== '') {
+                    $defs[] = "UNIQUE KEY `uq_{$tableClean}_{$ukClean}` (`{$ukClean}`)";
+                }
+            }
+            $pdo->exec("CREATE TABLE IF NOT EXISTS `{$tableClean}` (" . implode(', ', $defs) . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        unset(self::$knownTableCols[$tableClean]);
     }
 
     public static function sum(string $table, string $column, ?string $where = null): float {

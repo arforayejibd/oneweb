@@ -1,0 +1,38 @@
+@layout "admin"
+@protect role="admin,editor,author" redirect="/login"
+
+@section "title", "Manage Posts — OneWeb Admin"
+@section "heading", "Manage Blog Posts"
+
+@section "content"
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <p class="text-xs text-slate-500">Toggle status or featured placement, run bulk actions, edit, or export CSV.</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <one-nav-item href="/admin/posts" label="All" variant="pill" param="status" />
+            <one-nav-item href="/admin/posts?status=published" label="Published" variant="pill" />
+            <one-nav-item href="/admin/posts?status=scheduled" label="Scheduled" variant="pill" />
+            <one-nav-item href="/admin/posts?status=draft" label="Drafts" variant="pill" />
+        </div>
+    </div>
+
+    @role("admin,editor")
+        <one-table
+            from="posts"
+            match="status={{ request.status }}"
+            columns="id,title,category,author,status,is_featured,views,likes"
+            toggle="status:published|draft,is_featured:1|0"
+            searchable="true"
+            search-in="title,author,category"
+            sortable="true"
+            edit-href="/admin/post-editor?id={id}"
+            view-href="/article/{slug}"
+            bulk="status:published,status:draft,delete"
+            delete="true"
+            delete-confirm="Delete this post?"
+            paginate="10"
+            export="true"
+        />
+    @else
+        <one-table from="posts" where="user_id = {{ auth.user.id }}" match="status={{ request.status }}" columns="id,title,category,status,views,likes" searchable="true" search-in="title,category" sortable="true" edit-href="/admin/post-editor?id={id}" view-href="/article/{slug}" delete="true" delete-confirm="Delete this post?" paginate="10" />
+    @endrole
+@endsection

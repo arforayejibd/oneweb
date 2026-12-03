@@ -107,11 +107,14 @@ class Lexer {
                     $cursor += strlen('@endguest');
                     continue;
                 }
-                // @protect ["/login"] [role="admin,editor"] [redirect="/login"]
+                // @protect ["/login"] [role="admin,editor"] [redirect="/login"] OR @protect("admin", "/login")
                 if (preg_match('/^@protect(?![a-zA-Z0-9_])([^\r\n]*)(?:\r?\n|$)/i', $rest, $m)) {
                     $argStr = trim($m[1]);
                     $redirect = '/login';
                     $role = null;
+                    if (preg_match('/^\((.*)\)$/', $argStr, $parenM)) {
+                        $argStr = trim($parenM[1]);
+                    }
                     if (preg_match('/role\s*=\s*["\']([^"\']+)["\']/i', $argStr, $rm)) {
                         $role = trim($rm[1]);
                         $argStr = trim(str_replace($rm[0], '', $argStr));
@@ -120,7 +123,10 @@ class Lexer {
                         $redirect = trim($rdm[1]);
                         $argStr = trim(str_replace($rdm[0], '', $argStr));
                     }
-                    if (preg_match('/^["\']([^"\']+)["\']$/', $argStr, $pm)) {
+                    if (preg_match('/^["\']([^"\']+)["\']\s*,\s*["\']([^"\']+)["\']$/', $argStr, $twoM)) {
+                        $role = $role ?? trim($twoM[1]);
+                        $redirect = trim($twoM[2]);
+                    } elseif (preg_match('/^["\']([^"\']+)["\']$/', $argStr, $pm)) {
                         $redirect = trim($pm[1]);
                     }
                     $tokens[] = [
@@ -133,11 +139,12 @@ class Lexer {
                     continue;
                 }
 
-                // @role "admin,editor" ... @else ... @endrole
-                if (preg_match('/^@role\s+["\']([^"\']+)["\'][ \t]*(?:\r?\n)?/i', $rest, $m)) {
+                // @role "admin,editor" OR @role("admin,editor") ... @else ... @endrole
+                if (preg_match('/^@role\s*(?:\(\s*["\']([^"\']+)["\']\s*\)|["\']([^"\']+)["\'])[ \t]*(?:\r?\n)?/i', $rest, $m)) {
+                    $rolesStr = $m[1] !== '' ? $m[1] : ($m[2] ?? '');
                     $tokens[] = [
                         'type'  => 'T_ROLE_START',
-                        'roles' => trim($m[1]),
+                        'roles' => trim($rolesStr),
                         'raw'   => $m[0]
                     ];
                     $cursor += strlen($m[0]);
@@ -212,11 +219,11 @@ class Lexer {
                 }
 
                 // @section "name", "inline value"  OR  @section "name" = "inline value"
-                if (preg_match('/^@section\s+["\']([^"\']+)["\']\s*[,=]\s*["\']([^"\']*)["\']\s*(?:\r?\n|$)/i', $rest, $m)) {
+                if (preg_match('/^@section\s+["\']([^"\']+)["\']\s*[,=]\s*(?:"(?<dq>[^"]*)"|\'(?<sq>[^\']*)\')\s*(?:\r?\n|$)/i', $rest, $m, PREG_UNMATCHED_AS_NULL)) {
                     $tokens[] = [
                         'type' => 'T_SECTION_INLINE',
                         'name' => trim($m[1]),
-                        'value' => $m[2],
+                        'value' => $m['dq'] ?? $m['sq'] ?? '',
                         'raw' => $m[0]
                     ];
                     $cursor += strlen($m[0]);
@@ -242,11 +249,11 @@ class Lexer {
                 }
 
                 // @yield "name" [, "default"] (can appear inline e.g. inside <title>@yield "title"</title>)
-                if (preg_match('/^@yield\s+["\']([^"\']+)["\'](?:\s*,\s*["\']([^"\']*)["\'])?[ \t]*(?:\r?\n)?/i', $rest, $m)) {
+                if (preg_match('/^@yield\s+["\']([^"\']+)["\'](?:\s*,\s*(?:"(?<dq>[^"]*)"|\'(?<sq>[^\']*)\'))?[ \t]*(?:\r?\n)?/i', $rest, $m, PREG_UNMATCHED_AS_NULL)) {
                     $tokens[] = [
                         'type' => 'T_YIELD',
                         'name' => trim($m[1]),
-                        'default' => $m[2] ?? '',
+                        'default' => $m['dq'] ?? $m['sq'] ?? '',
                         'raw' => $m[0]
                     ];
                     $cursor += strlen($m[0]);
@@ -271,6 +278,29 @@ class Lexer {
                         'type' => 'T_JSON',
                         'expression' => trim($m[1]),
                         'raw' => $m[0]
+                    ];
+                    $cursor += strlen($m[0]);
+                    continue;
+                }
+
+                // @xml ... @endxml
+                if (preg_match('/^@xml(?![a-zA-Z0-9_])[ \t]*(?:\r?\n)?/i', $rest, $m)) {
+                    $tokens[] = ['type' => 'T_XML_START', 'raw' => $m[0]];
+                    $cursor += strlen($m[0]);
+                    continue;
+                }
+                if (preg_match('/^@endxml(?![a-zA-Z0-9_])[ \t]*(?:\r?\n)?/i', $rest, $m)) {
+                    $tokens[] = ['type' => 'T_XML_END', 'raw' => $m[0]];
+                    $cursor += strlen($m[0]);
+                    continue;
+                }
+
+                // @publish_due table
+                if (preg_match('/^@publish_due\s+([a-zA-Z0-9_]+)[ \t]*(?:\r?\n|$)/i', $rest, $m)) {
+                    $tokens[] = [
+                        'type'  => 'T_PUBLISH_DUE',
+                        'table' => trim($m[1]),
+                        'raw'   => $m[0]
                     ];
                     $cursor += strlen($m[0]);
                     continue;
@@ -315,14 +345,15 @@ class Lexer {
                     continue;
                 }
 
-                // @forelse <array> as [<key> =>] <item>
-                if (preg_match('/^@forelse\s+([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)\s*(?:\r?\n|$)/i', $rest, $m)) {
+                // @forelse (<array> as [<key> =>] <item>) OR @forelse <array> as [<key> =>] <item>
+                if (preg_match('/^@forelse\s*\(\s*([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)\s*\)[ \t]*(?:\r?\n)?/i', $rest, $m)
+                    || preg_match('/^@forelse\s+([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)[ \t]*(?:\r?\n|$)/i', $rest, $m)) {
                     $tokens[] = [
-                        'type' => 'T_FORELSE_START',
+                        'type'  => 'T_FORELSE_START',
                         'array' => $m[1],
-                        'key' => !empty($m[2]) ? $m[2] : null,
-                        'item' => $m[3],
-                        'raw' => $m[0]
+                        'key'   => !empty($m[2]) ? $m[2] : null,
+                        'item'  => $m[3],
+                        'raw'   => $m[0]
                     ];
                     $cursor += strlen($m[0]);
                     continue;
@@ -342,14 +373,15 @@ class Lexer {
                     continue;
                 }
 
-                // @foreach <array> as [<key> =>] <item>
-                if (preg_match('/^@foreach\s+([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)\s*(?:\r?\n|$)/i', $rest, $m)) {
+                // @foreach (<array> as [<key> =>] <item>) OR @foreach <array> as [<key> =>] <item>
+                if (preg_match('/^@foreach\s*\(\s*([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)\s*\)[ \t]*(?:\r?\n)?/i', $rest, $m)
+                    || preg_match('/^@foreach\s+([a-zA-Z0-9_\.]+)\s+as\s+(?:([a-zA-Z0-9_]+)\s*=>\s*)?([a-zA-Z0-9_]+)[ \t]*(?:\r?\n|$)/i', $rest, $m)) {
                     $tokens[] = [
-                        'type' => 'T_FOREACH_START',
+                        'type'  => 'T_FOREACH_START',
                         'array' => $m[1],
-                        'key' => !empty($m[2]) ? $m[2] : null,
-                        'item' => $m[3],
-                        'raw' => $m[0]
+                        'key'   => !empty($m[2]) ? $m[2] : null,
+                        'item'  => $m[3],
+                        'raw'   => $m[0]
                     ];
                     $cursor += strlen($m[0]);
                     continue;
@@ -362,7 +394,25 @@ class Lexer {
                     continue;
                 }
 
-                // @if <condition>
+                // @if (<condition>) (supports inline e.g. inside class="...") OR @if <condition>
+                if (preg_match('/^@if\s*\(/i', $rest, $m)) {
+                    $openPos = strlen($m[0]) - 1;
+                    $closePos = self::scanBalancedParen($rest, $openPos);
+                    if ($closePos !== null) {
+                        $cond = trim(substr($rest, $openPos + 1, $closePos - $openPos - 1));
+                        $adv = $closePos + 1;
+                        if (preg_match('/^[ \t]*\r?\n/', substr($rest, $adv), $eolM)) {
+                            $adv += strlen($eolM[0]);
+                        }
+                        $tokens[] = [
+                            'type'      => 'T_IF_START',
+                            'condition' => $cond,
+                            'raw'       => substr($rest, 0, $adv)
+                        ];
+                        $cursor += $adv;
+                        continue;
+                    }
+                }
                 if (preg_match('/^@if\s+(.+?)\s*(?:\r?\n|$)/i', $rest, $m)) {
                     $tokens[] = [
                         'type' => 'T_IF_START',
@@ -373,7 +423,25 @@ class Lexer {
                     continue;
                 }
 
-                // @elseif <condition>
+                // @elseif (<condition>) OR @elseif <condition>
+                if (preg_match('/^@elseif\s*\(/i', $rest, $m)) {
+                    $openPos = strlen($m[0]) - 1;
+                    $closePos = self::scanBalancedParen($rest, $openPos);
+                    if ($closePos !== null) {
+                        $cond = trim(substr($rest, $openPos + 1, $closePos - $openPos - 1));
+                        $adv = $closePos + 1;
+                        if (preg_match('/^[ \t]*\r?\n/', substr($rest, $adv), $eolM)) {
+                            $adv += strlen($eolM[0]);
+                        }
+                        $tokens[] = [
+                            'type'      => 'T_ELSEIF',
+                            'condition' => $cond,
+                            'raw'       => substr($rest, 0, $adv)
+                        ];
+                        $cursor += $adv;
+                        continue;
+                    }
+                }
                 if (preg_match('/^@elseif\s+(.+?)\s*(?:\r?\n|$)/i', $rest, $m)) {
                     $tokens[] = [
                         'type' => 'T_ELSEIF',
@@ -566,13 +634,30 @@ class Lexer {
         $attrs = self::parseAttributes($inner);
 
         $directiveMap = [
-            '@insert'   => 'T_FORM_INSERT',
-            '@register' => 'T_FORM_REGISTER',
-            '@update'   => 'T_FORM_UPDATE',
-            '@delete'   => 'T_FORM_DELETE',
-            '@login'    => 'T_FORM_LOGIN',
-            '@logout'   => 'T_FORM_LOGOUT',
-            '@pay'      => 'T_FORM_PAY',
+            '@insert'          => 'T_FORM_INSERT',
+            '@register'        => 'T_FORM_REGISTER',
+            '@update'          => 'T_FORM_UPDATE',
+            '@upsert'          => 'T_FORM_UPSERT',
+            '@delete'          => 'T_FORM_DELETE',
+            '@login'           => 'T_FORM_LOGIN',
+            '@logout'          => 'T_FORM_LOGOUT',
+            '@forgot_password' => 'T_FORM_FORGOT_PASSWORD',
+            '@reset_password'  => 'T_FORM_RESET_PASSWORD',
+            '@pay'             => 'T_FORM_PAY',
+            '@cart_add'        => 'T_FORM_CART_ADD',
+            '@cart_update'     => 'T_FORM_CART_UPDATE',
+            '@cart_remove'     => 'T_FORM_CART_REMOVE',
+            '@cart_clear'      => 'T_FORM_CART_CLEAR',
+            '@cart_coupon'     => 'T_FORM_CART_COUPON',
+            '@checkout'        => 'T_FORM_CHECKOUT',
+            '@wishlist_toggle' => 'T_FORM_WISHLIST_TOGGLE',
+            '@bookmark_toggle' => 'T_FORM_BOOKMARK_TOGGLE',
+            '@react'           => 'T_FORM_REACT',
+            '@subscribe'       => 'T_FORM_SUBSCRIBE',
+            '@comment'         => 'T_FORM_COMMENT',
+            '@bulk'            => 'T_FORM_BULK',
+            '@export'          => 'T_FORM_EXPORT_CSV',
+            '@media_upload'    => 'T_FORM_MEDIA_UPLOAD',
         ];
 
         $foundType = null;
@@ -602,6 +687,7 @@ class Lexer {
         $gateway = isset($attrs['gateway']) && is_string($attrs['gateway']) ? $attrs['gateway'] : null;
         $amount = isset($attrs['amount']) && is_string($attrs['amount']) ? $attrs['amount'] : null;
         $currency = isset($attrs['currency']) && is_string($attrs['currency']) ? $attrs['currency'] : null;
+        $slugFrom = isset($attrs['slug-from']) && is_string($attrs['slug-from']) ? $attrs['slug-from'] : null;
 
         $isAjax = !empty($attrs['ajax']);
         $ajaxTarget = isset($attrs['target']) && is_string($attrs['target']) ? $attrs['target'] : null;
@@ -610,7 +696,8 @@ class Lexer {
         unset(
             $attrs['where'], $attrs['validate'], $attrs['redirect'], $attrs['fields'], $attrs['success'],
             $attrs['owner'], $attrs['allow'], $attrs['mail'], $attrs['mail-subject'],
-            $attrs['gateway'], $attrs['amount'], $attrs['currency'], $attrs['ajax'], $attrs['target'], $attrs['reset']
+            $attrs['gateway'], $attrs['amount'], $attrs['currency'], $attrs['slug-from'],
+            $attrs['ajax'], $attrs['target'], $attrs['reset']
         );
 
         if ($isAjax) {
@@ -647,6 +734,7 @@ class Lexer {
             'gateway'     => $gateway,
             'amount'      => $amount,
             'currency'    => $currency,
+            'slugFrom'    => $slugFrom,
             'ajax'        => $isAjax,
             'extra'       => $extra,
             'raw'         => $fullTag
@@ -691,6 +779,32 @@ class Lexer {
             $body = trim(substr($body, 0, -strlen($gm[0])));
         }
 
+        // Extract optional `search={{ expr }} in="col1,col2"` (or `search {{ expr }} in col1,col2`) and `match col1={{ expr1 }}, col2={{ expr2 }}`
+        $searchExpr = null;
+        $searchCols = [];
+        if (preg_match('/\s+search(?:\s*=\s*|\s+)(\{\{.+?\}\}|["\'][^"\']*["\']|[a-zA-Z0-9_.]+)\s+in(?:\s*=\s*|\s+)["\']?([a-zA-Z0-9_.,\s]+)["\']?/i', $body, $srm)) {
+            $searchExpr = trim($srm[1]);
+            $searchCols = array_values(array_filter(array_map('trim', explode(',', $srm[2]))));
+            $body = trim(str_replace($srm[0], '', $body));
+        }
+
+        $matches = [];
+        if (preg_match('/\s+match\s+((?:[a-zA-Z0-9_.]+=\{\{.+?\}\}|[a-zA-Z0-9_.]+=["\'][^"\']*["\'])(?:\s*,\s*(?:[a-zA-Z0-9_.]+=\{\{.+?\}\}|[a-zA-Z0-9_.]+=["\'][^"\']*["\']))*)/i', $body, $mm)) {
+            if (preg_match_all('/([a-zA-Z0-9_.]+)\s*=\s*(\{\{.+?\}\}|["\'][^"\']*["\'])/', $mm[1], $pairM, PREG_SET_ORDER)) {
+                foreach ($pairM as $pair) {
+                    $matches[] = ['col' => trim($pair[1]), 'expr' => trim($pair[2])];
+                }
+            }
+            $body = trim(str_replace($mm[0], '', $body));
+        }
+
+        $byExpr = null;
+        if (preg_match('/\s+by(?:\s*=\s*|\s+)(\{\{.+?\}\}|["\'][^"\']*["\']|[a-zA-Z0-9_.]+)/i', $body, $bm)) {
+            $byExpr = trim($bm[1]);
+            $body = trim(str_replace($bm[0], '', $body));
+            $first = true;
+        }
+
         $where = null;
         if (preg_match('/^(.+?)\s+where\s+(.+)$/i', $body, $wm)) {
             $where = trim($wm[2]);
@@ -728,16 +842,20 @@ class Lexer {
         }
 
         return [
-            'variable' => $variable,
-            'table'    => $table,
-            'select'   => $select,
-            'joins'    => $joins,
-            'where'    => $where,
-            'groupBy'  => $groupBy,
-            'orderBy'  => $orderBy,
-            'limit'    => $limit,
-            'paginate' => $paginate,
-            'first'    => $first,
+            'variable'   => $variable,
+            'table'      => $table,
+            'select'     => $select,
+            'joins'      => $joins,
+            'where'      => $where,
+            'matches'    => $matches,
+            'searchExpr' => $searchExpr,
+            'searchCols' => $searchCols,
+            'byExpr'     => $byExpr,
+            'groupBy'    => $groupBy,
+            'orderBy'    => $orderBy,
+            'limit'      => $limit,
+            'paginate'   => $paginate,
+            'first'      => $first,
         ];
     }
 
@@ -762,6 +880,35 @@ class Lexer {
         }
 
         return $merged;
+    }
+
+    private static function scanBalancedParen(string $str, int $openOffset): ?int {
+        $len = strlen($str);
+        if ($openOffset < 0 || $openOffset >= $len || $str[$openOffset] !== '(') {
+            return null;
+        }
+        $depth = 0;
+        $quote = null;
+        for ($i = $openOffset; $i < $len; $i++) {
+            $ch = $str[$i];
+            if ($quote !== null) {
+                if ($ch === $quote && ($i === 0 || $str[$i - 1] !== '\\')) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+            } elseif ($ch === '(') {
+                $depth++;
+            } elseif ($ch === ')') {
+                $depth--;
+                if ($depth === 0) {
+                    return $i;
+                }
+            }
+        }
+        return null;
     }
 
     public static function parseAttributes(string $attrString): array {

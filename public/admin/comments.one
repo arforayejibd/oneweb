@@ -1,0 +1,31 @@
+@layout "admin"
+@protect role="admin,editor" redirect="/login"
+
+@section "title", "Comments — OneWeb Admin"
+@section "heading", "Comment Moderation"
+
+@section "content"
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <p class="text-xs text-slate-500">Click any status pill to approve or hide, search comments, or select multiple for bulk action.</p>
+        <div class="flex items-center gap-1.5 text-xs font-semibold">
+            <one-nav-item href="/admin/comments" label="All" variant="pill" param="status" />
+            <one-nav-item href="/admin/comments?status=pending" label="Pending" variant="pill" />
+            <one-nav-item href="/admin/comments?status=approved" label="Approved" variant="pill" />
+        </div>
+    </div>
+
+    <one-table
+        from="comments"
+        match="status={{ request.status }}"
+        columns="id,post_id,author_name,body,status,created_at"
+        toggle="status:approved|pending"
+        searchable="true"
+        search-in="author_name,body"
+        sortable="true"
+        bulk="status:approved,status:pending,delete"
+        delete="true"
+        delete-confirm="Delete this comment?"
+        paginate="15"
+        export="true"
+    />
+@endsection

@@ -8,11 +8,17 @@ class ComponentRegistry
     {
         $clean = strtolower(trim(preg_replace('/^one-/i', '', $name)));
         $known = [
-            'container', 'grid', 'card', 'button', 'badge',
+            'container', 'grid', 'card', 'kpi', 'button', 'copy', 'badge',
             'heading', 'alert', 'input', 'textarea', 'select',
-            'form', 'table', 'pagination', 'modal', 'counter', 'qty', 'toast', 'flash'
+            'form', 'table', 'pagination', 'modal', 'counter', 'qty', 'toast', 'flash',
+            'sidebar', 'drawer-toggle', 'drawer-close', 'topbar',
+            'nav-item', 'navbar', 'tabs', 'tab', 'dropdown', 'dropdown-item',
+            'accordion', 'accordion-item',
+            'login', 'register', 'forgot-password', 'reset-password'
         ];
-        return in_array($clean, $known, true);
+        return in_array($clean, $known, true)
+            || EcommerceComponents::has($clean)
+            || EditorialComponents::has($clean);
     }
 
     /**
@@ -21,6 +27,12 @@ class ComponentRegistry
     public static function render(string $name, array $attributes, string $childrenHtml, array $context = []): string
     {
         $name = strtolower(trim(preg_replace('/^one-/i', '', $name)));
+        if (EcommerceComponents::has($name)) {
+            return EcommerceComponents::render($name, $attributes, $childrenHtml, $context);
+        }
+        if (EditorialComponents::has($name)) {
+            return EditorialComponents::render($name, $attributes, $childrenHtml, $context);
+        }
         $customClass = $attributes['class'] ?? '';
 
         switch ($name) {
@@ -78,6 +90,140 @@ class ComponentRegistry
                 $html .= "</div>";
                 return $html;
 
+            case 'kpi':
+                $title = htmlspecialchars((string)($attributes['title'] ?? 'Metric'), ENT_QUOTES, 'UTF-8');
+                $value = htmlspecialchars((string)($attributes['value'] ?? '0'), ENT_QUOTES, 'UTF-8');
+                $hint = isset($attributes['hint']) ? (string)$attributes['hint'] : '';
+                $icon = trim((string)($attributes['icon'] ?? 'fa-solid fa-chart-simple'));
+                $variant = strtolower((string)($attributes['variant'] ?? 'blue'));
+                $href = isset($attributes['href']) ? (string)$attributes['href'] : '';
+                $hrefLabel = htmlspecialchars((string)($attributes['href-label'] ?? 'View details'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['title', 'value', 'hint', 'icon', 'variant', 'href', 'href-label', 'class']);
+
+                [$valColor, $iconBg] = match ($variant) {
+                    'indigo'  => ['text-indigo-600', 'bg-indigo-50 text-indigo-600'],
+                    'amber'   => ['text-amber-600', 'bg-amber-50 text-amber-600'],
+                    'emerald' => ['text-emerald-600', 'bg-emerald-50 text-emerald-600'],
+                    'rose'    => ['text-rose-600', 'bg-rose-50 text-rose-600'],
+                    'slate'   => ['text-slate-900', 'bg-blue-50 text-blue-600'],
+                    default   => ['text-blue-600', 'bg-blue-50 text-blue-600'],
+                };
+
+                $subHtml = '';
+                if ($href !== '') {
+                    $subHtml = "<div class=\"text-xs mt-2\"><a href=\"" . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" class=\"font-semibold text-blue-600 hover:underline\">{$hrefLabel} &rarr;</a></div>";
+                } elseif (trim($childrenHtml) !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">{$childrenHtml}</div>";
+                } elseif ($hint !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">" . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8') . "</div>";
+                }
+
+                return "<div class=\"bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex items-start justify-between {$customClass}\"{$extra}>\n"
+                     . "  <div>\n"
+                     . "    <div class=\"text-xs font-semibold text-slate-500\">{$title}</div>\n"
+                     . "    <div class=\"text-3xl font-extrabold {$valColor} mt-1\">{$value}</div>\n"
+                     . ($subHtml !== '' ? "    {$subHtml}\n" : '')
+                     . "  </div>\n"
+                     . "  <span class=\"w-10 h-10 rounded-xl {$iconBg} flex items-center justify-center text-sm shrink-0\">\n"
+                     . "    <i class=\"" . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . "\"></i>\n"
+                     . "  </span>\n"
+                     . "</div>";
+
+            case 'login':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirect = htmlspecialchars((string)($attributes['redirect'] ?? '/'), ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Sign In');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Sign in with your email and password.');
+                $forgotHref = (string)($attributes['forgot-href'] ?? '/forgot-password');
+                $regHref = (string)($attributes['register-href'] ?? '/register');
+                $sig = FormHandler::generateSignature('login', $table, '', '', (string)($attributes['redirect'] ?? '/'));
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"login\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Enter your password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Sign In', $context) . "\n"
+                      . "</form>\n"
+                      . "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\">\n"
+                      . ($forgotHref !== '' ? "  <a href=\"" . htmlspecialchars($forgotHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-neutral-600 hover:text-blue-600 hover:underline\">Forgot password?</a>\n" : '<span></span>')
+                      . ($regHref !== '' ? "  <a href=\"" . htmlspecialchars($regHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Create an account</a>\n" : '')
+                      . "</div>";
+                return self::render('card', ['title' => $title, 'badge' => 'Account', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'register':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Create Account');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $fields = 'name,email,password';
+                $validate = 'name|required|min:2;email|required|email;password|required|min:6|confirmed';
+                $sigExtra = FormHandler::buildSignatureExtra('', '', '', '', '', '', '', $validate);
+                $sig = FormHandler::generateSignature('register', $table, '', $fields, $redirectRaw, $sigExtra);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"register\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_fields\" value=\"{$fields}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_validate\" value=\"{$validate}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'name', 'label' => 'Full Name', 'placeholder' => 'Your name', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm Password', 'placeholder' => 'Repeat password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Create Account', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\"><span>Already registered?</span><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Register', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
+            case 'forgot-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/forgot-password');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Reset Your Password');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Enter your account email address and we will send a password reset link.');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $sig = FormHandler::generateSignature('forgot_password', $table, '', '', $redirectRaw);
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"forgot_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Send Reset Link', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 text-center text-xs text-neutral-500\"><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">&larr; Back to Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Recovery', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'reset-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/login');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Set a New Password');
+                $tokenVal = htmlspecialchars((string)($context['request']['token'] ?? $_GET['token'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $emailVal = (string)($context['request']['email'] ?? $_GET['email'] ?? '');
+                $sig = FormHandler::generateSignature('reset_password', $table, '', '', $redirectRaw);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"reset_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . "  <input type=\"hidden\" name=\"token\" value=\"{$tokenVal}\" />\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'value' => $emailVal, 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'New Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm New Password', 'placeholder' => 'Repeat new password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Update Password', $context) . "\n"
+                      . "</form>";
+                return self::render('card', ['title' => $title, 'badge' => 'Security', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
             case 'button':
                 $href = $attributes['href'] ?? null;
                 $variant = $attributes['variant'] ?? 'primary';
@@ -86,7 +232,19 @@ class ComponentRegistry
                 if ($openModal !== null) {
                     $attributes['data-oneweb-open'] = $openModal;
                 }
-                $extra = self::buildExtraAttrs($attributes, ['href', 'variant', 'type', 'open', 'class']);
+                if (isset($attributes['copy'])) {
+                    $attributes['data-oneweb-copy-link'] = (string)$attributes['copy'];
+                }
+                if (isset($attributes['copied-label'])) {
+                    $attributes['data-oneweb-copied-label'] = (string)$attributes['copied-label'];
+                }
+                if (isset($attributes['confirm'])) {
+                    $attributes['data-oneweb-confirm'] = (string)$attributes['confirm'];
+                }
+                if (!empty($attributes['reload']) || !empty($attributes['external'])) {
+                    $attributes['data-no-spa'] = '1';
+                }
+                $extra = self::buildExtraAttrs($attributes, ['href', 'variant', 'type', 'open', 'copy', 'copied-label', 'confirm', 'reload', 'external', 'class']);
 
                 $baseClasses = "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-colors cursor-pointer select-none";
 
@@ -105,6 +263,255 @@ class ComponentRegistry
                     return "<a href=\"{$escapedHref}\" class=\"{$classes}\"{$extra}>{$childrenHtml}</a>";
                 }
                 return "<button type=\"{$type}\" class=\"{$classes}\"{$extra}>{$childrenHtml}</button>";
+
+            case 'copy':
+                $val = htmlspecialchars((string)($attributes['value'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $label = trim($childrenHtml) !== '' ? $childrenHtml : htmlspecialchars((string)($attributes['label'] ?? 'Copy'), ENT_QUOTES, 'UTF-8');
+                $copiedLabel = htmlspecialchars((string)($attributes['copied-label'] ?? 'Copied!'), ENT_QUOTES, 'UTF-8');
+                $variant = $attributes['variant'] ?? 'subtle';
+                $extra = self::buildExtraAttrs($attributes, ['value', 'label', 'copied-label', 'variant', 'class']);
+                $variantClasses = match ($variant) {
+                    'primary'   => 'px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold',
+                    'secondary' => 'px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200 text-xs font-semibold',
+                    'outline'   => 'px-3 py-1.5 rounded-lg bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 text-xs font-semibold',
+                    default     => 'px-2 py-1 rounded bg-white border border-slate-200 text-[11px] font-semibold text-blue-700 hover:bg-blue-50'
+                };
+                return "<button type=\"button\" data-oneweb-copy-link=\"{$val}\" data-oneweb-copied-label=\"{$copiedLabel}\" class=\"inline-flex items-center gap-1.5 cursor-pointer transition-colors {$variantClasses} {$customClass}\"{$extra}>{$label}</button>";
+
+            case 'sidebar':
+                $sidebarId = htmlspecialchars((string)($attributes['id'] ?? 'oneweb-sidebar'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['id', 'class']);
+                return "<div data-oneweb-drawer-backdrop class=\"hidden fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden\"></div>\n"
+                     . "<aside id=\"{$sidebarId}\" data-oneweb-sidebar class=\"fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200/90 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen transition-transform duration-200 shrink-0 {$customClass}\"{$extra}>\n{$childrenHtml}\n</aside>";
+
+            case 'drawer-toggle':
+                $target = htmlspecialchars((string)($attributes['target'] ?? $attributes['for'] ?? 'oneweb-sidebar'), ENT_QUOTES, 'UTF-8');
+                $ariaLabel = htmlspecialchars((string)($attributes['label'] ?? 'Open menu'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['target', 'for', 'label', 'class']);
+                $inner = trim($childrenHtml) !== '' ? $childrenHtml : '<i class="fa-solid fa-bars"></i>';
+                return "<button type=\"button\" data-oneweb-drawer-open=\"{$target}\" aria-label=\"{$ariaLabel}\" class=\"lg:hidden p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer {$customClass}\"{$extra}>{$inner}</button>";
+
+            case 'drawer-close':
+                $ariaLabel = htmlspecialchars((string)($attributes['label'] ?? 'Close sidebar'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['label', 'class']);
+                $inner = trim($childrenHtml) !== '' ? $childrenHtml : '<i class="fa-solid fa-xmark"></i>';
+                return "<button type=\"button\" data-oneweb-drawer-close aria-label=\"{$ariaLabel}\" class=\"lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer {$customClass}\"{$extra}>{$inner}</button>";
+
+            case 'topbar':
+                $extra = self::buildExtraAttrs($attributes, ['class']);
+                return "<header data-oneweb-topbar class=\"sticky top-0 z-30 h-16 bg-white/90 backdrop-blur border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4 {$customClass}\"{$extra}>\n{$childrenHtml}\n</header>";
+
+            case 'nav-item':
+                $href = (string)($attributes['href'] ?? '#');
+                $escapedHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
+                $label = trim($childrenHtml) !== '' ? $childrenHtml : htmlspecialchars((string)($attributes['label'] ?? 'Link'), ENT_QUOTES, 'UTF-8');
+                $icon = trim((string)($attributes['icon'] ?? ''));
+                $badge = $attributes['badge'] ?? null;
+                $badgeVariant = strtolower((string)($attributes['badge-variant'] ?? 'neutral'));
+                $variant = strtolower((string)($attributes['variant'] ?? 'sidebar'));
+                $matchMode = strtolower((string)($attributes['match'] ?? 'exact'));
+                $filterParam = trim((string)($attributes['param'] ?? ''));
+
+                $curPath = (string)($context['request']['path'] ?? parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+                $hrefPath = parse_url($href, PHP_URL_PATH) ?: $href;
+                $hrefQueryStr = (string)(parse_url($href, PHP_URL_QUERY) ?? '');
+                $hrefQuery = [];
+                if ($hrefQueryStr !== '') {
+                    parse_str($hrefQueryStr, $hrefQuery);
+                }
+                $curQuery = array_merge($_GET, is_array($context['request'] ?? null) ? $context['request'] : []);
+                $normCur = rtrim($curPath, '/') ?: '/';
+                $normHref = rtrim($hrefPath, '/') ?: '/';
+
+                if (isset($attributes['active'])) {
+                    $isActive = in_array(strtolower((string)$attributes['active']), ['1', 'true', 'yes', 'on'], true);
+                } elseif (!empty($hrefQuery)) {
+                    $isActive = ($normCur === $normHref);
+                    if ($isActive) {
+                        foreach ($hrefQuery as $qk => $qv) {
+                            if ((string)($curQuery[$qk] ?? '') !== (string)$qv) {
+                                $isActive = false;
+                                break;
+                            }
+                        }
+                    }
+                } elseif ($filterParam !== '') {
+                    $isActive = ($normCur === $normHref) && trim((string)($curQuery[$filterParam] ?? '')) === '';
+                } elseif ($matchMode === 'prefix' && $normHref !== '/') {
+                    $isActive = ($normCur === $normHref || str_starts_with($normCur, $normHref . '/'));
+                } else {
+                    $isActive = ($normCur === $normHref);
+                }
+
+                $extra = self::buildExtraAttrs($attributes, ['href', 'label', 'icon', 'badge', 'badge-variant', 'variant', 'match', 'param', 'active', 'class']);
+
+                if ($variant === 'pill') {
+                    $cls = $isActive
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+                    $iconHtml = $icon !== '' ? '<i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . ' text-[11px] mr-1"></i>' : '';
+                    return "<a href=\"{$escapedHref}\" class=\"px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors {$cls} {$customClass}\"{$extra}>{$iconHtml}{$label}</a>";
+                }
+
+                if ($variant === 'top') {
+                    $cls = $isActive ? 'text-blue-600 font-semibold' : 'text-neutral-600 hover:text-blue-600 font-semibold';
+                    $iconHtml = $icon !== '' ? '<i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . ' text-[11px] mr-1"></i>' : '';
+                    return "<a href=\"{$escapedHref}\" class=\"inline-flex items-center transition-colors {$cls} {$customClass}\"{$extra}>{$iconHtml}{$label}</a>";
+                }
+
+                $rowCls = $isActive
+                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900';
+                $iconCls = $isActive ? 'text-blue-600' : 'text-slate-400';
+                $iconHtml = $icon !== '' ? '<i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . ' w-4 text-center ' . $iconCls . '"></i>' : '';
+
+                $badgeHtml = '';
+                if ($badge !== null && (string)$badge !== '' && (string)$badge !== '0' || ($badge === '0' && $badgeVariant === 'neutral')) {
+                    $badgeCls = match ($badgeVariant) {
+                        'warning' => 'bg-amber-100 text-amber-800',
+                        'danger'  => 'bg-red-100 text-red-700',
+                        'success' => 'bg-emerald-100 text-emerald-700',
+                        'info'    => 'bg-blue-100 text-blue-700',
+                        default   => $isActive ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
+                    };
+                    $badgeHtml = "<span class=\"px-2 py-0.5 rounded-full text-[10px] font-bold {$badgeCls}\">" . htmlspecialchars((string)$badge, ENT_QUOTES, 'UTF-8') . "</span>";
+                }
+
+                return "<a href=\"{$escapedHref}\" class=\"flex items-center justify-between px-3 py-2.5 rounded-xl transition-colors {$rowCls} {$customClass}\"{$extra}>\n"
+                     . "  <span class=\"flex items-center gap-2.5\">{$iconHtml}<span>{$label}</span></span>\n"
+                     . ($badgeHtml !== '' ? "  {$badgeHtml}\n" : '')
+                     . "</a>";
+
+            case 'navbar':
+                $brand = htmlspecialchars((string)($attributes['brand'] ?? 'OneWeb'), ENT_QUOTES, 'UTF-8');
+                $brandHref = htmlspecialchars((string)($attributes['href'] ?? '/'), ENT_QUOTES, 'UTF-8');
+                $maxWidth = htmlspecialchars((string)($attributes['max-width'] ?? '6xl'), ENT_QUOTES, 'UTF-8');
+                $navId = 'ow-nav-' . substr(md5($brand . $childrenHtml), 0, 6);
+                $extra = self::buildExtraAttrs($attributes, ['brand', 'href', 'max-width', 'class']);
+
+                return "<header class=\"sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-neutral-200/80 {$customClass}\"{$extra}>\n"
+                     . "  <div class=\"max-w-{$maxWidth} mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4\">\n"
+                     . "    <a href=\"{$brandHref}\" class=\"inline-flex items-center gap-2.5 group shrink-0\">\n"
+                     . "      <span class=\"w-8 h-8 rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600 flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform\">\n"
+                     . "        <svg class=\"w-4 h-4\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\">\n"
+                     . "          <path d=\"M12 2L20.5 7v10L12 22l-8.5-5V7L12 2z\" />\n"
+                     . "          <circle cx=\"12\" cy=\"12\" r=\"2.8\" fill=\"currentColor\" />\n"
+                     . "        </svg>\n"
+                     . "      </span>\n"
+                     . "      <span class=\"font-extrabold text-base tracking-tight text-neutral-900\">{$brand}</span>\n"
+                     . "    </a>\n"
+                     . "    <div class=\"hidden md:flex items-center justify-end gap-5 flex-1 min-w-0\">{$childrenHtml}</div>\n"
+                     . "    <button type=\"button\" data-oneweb-collapse-open=\"{$navId}\" aria-label=\"Toggle menu\" class=\"md:hidden p-2 rounded-lg border border-neutral-200 text-neutral-700 hover:bg-neutral-50 cursor-pointer\"><i class=\"fa-solid fa-bars\"></i></button>\n"
+                     . "  </div>\n"
+                     . "  <div id=\"{$navId}\" data-oneweb-collapse-panel class=\"hidden md:hidden border-t border-neutral-200/80 bg-white px-4 py-3 space-y-2\">{$childrenHtml}</div>\n"
+                     . "</header>";
+
+            case 'tab':
+                $tabId = htmlspecialchars((string)($attributes['id'] ?? ('tab-' . substr(md5($childrenHtml . ($attributes['label'] ?? '')), 0, 6))), ENT_QUOTES, 'UTF-8');
+                $label = (string)($attributes['label'] ?? ucfirst($tabId));
+                $icon = (string)($attributes['icon'] ?? '');
+                $isActive = isset($attributes['active']) && in_array(strtolower((string)$attributes['active']), ['1', 'true', 'yes', 'on'], true);
+                $meta = base64_encode(json_encode([
+                    'id'     => $tabId,
+                    'label'  => $label,
+                    'icon'   => $icon,
+                    'active' => $isActive,
+                ], JSON_UNESCAPED_UNICODE) ?: '{}');
+                return "<!--OW_TAB:{$meta}--><div data-oneweb-tab-panel=\"{$tabId}\" class=\"ow-tab-panel {$customClass}\">{$childrenHtml}</div><!--/OW_TAB-->";
+
+            case 'tabs':
+                $defaultId = (string)($attributes['default'] ?? '');
+                $tabsId = 'ow-tabs-' . substr(md5($childrenHtml . $defaultId), 0, 6);
+                $parsedTabs = [];
+                if (preg_match_all('/<!--OW_TAB:([A-Za-z0-9+\/=]+)-->.*?<!--\/OW_TAB-->/s', $childrenHtml, $matches, PREG_SET_ORDER)) {
+                    foreach ($matches as $m) {
+                        $metaArr = json_decode(base64_decode($m[1]) ?: '{}', true) ?: [];
+                        $panelHtml = preg_replace('/^<!--OW_TAB:[A-Za-z0-9+\/=]+-->|<!--\/OW_TAB-->$/', '', $m[0]);
+                        $parsedTabs[] = ['meta' => $metaArr, 'html' => $panelHtml];
+                    }
+                }
+                if (empty($parsedTabs)) {
+                    return "<div class=\"{$customClass}\">{$childrenHtml}</div>";
+                }
+                $activeId = $defaultId;
+                foreach ($parsedTabs as $pt) {
+                    if (!empty($pt['meta']['active'])) {
+                        $activeId = (string)$pt['meta']['id'];
+                        break;
+                    }
+                }
+                if ($activeId === '') {
+                    $activeId = (string)($parsedTabs[0]['meta']['id'] ?? '');
+                }
+
+                $barHtml = "<div class=\"flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2 mb-4\" role=\"tablist\">\n";
+                $panelsHtml = '';
+                foreach ($parsedTabs as $pt) {
+                    $tid = (string)($pt['meta']['id'] ?? '');
+                    $tlbl = htmlspecialchars((string)($pt['meta']['label'] ?? $tid), ENT_QUOTES, 'UTF-8');
+                    $ticon = trim((string)($pt['meta']['icon'] ?? ''));
+                    $isCur = ($tid === $activeId);
+                    $btnCls = $isCur
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200';
+                    $iconTag = $ticon !== '' ? '<i class="' . htmlspecialchars($ticon, ENT_QUOTES, 'UTF-8') . ' text-xs"></i> ' : '';
+                    $barHtml .= "  <button type=\"button\" role=\"tab\" data-oneweb-tab-group=\"{$tabsId}\" data-oneweb-tab-target=\"{$tid}\" aria-selected=\"" . ($isCur ? 'true' : 'false') . "\" class=\"inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer {$btnCls}\">{$iconTag}{$tlbl}</button>\n";
+
+                    $pHtml = (string)$pt['html'];
+                    if (!$isCur) {
+                        $pHtml = preg_replace('/class="([^"]*)"/', 'class="$1 hidden"', $pHtml, 1) ?? $pHtml;
+                    }
+                    $panelsHtml .= $pHtml . "\n";
+                }
+                $barHtml .= "</div>\n";
+                return "<div id=\"{$tabsId}\" data-oneweb-tabs class=\"{$customClass}\">\n{$barHtml}{$panelsHtml}</div>";
+
+            case 'dropdown':
+                $label = htmlspecialchars((string)($attributes['label'] ?? 'Menu'), ENT_QUOTES, 'UTF-8');
+                $variant = strtolower((string)($attributes['variant'] ?? 'outline'));
+                $align = strtolower((string)($attributes['align'] ?? 'right')) === 'left' ? 'left-0' : 'right-0';
+                $dropId = 'ow-dd-' . substr(md5($label . $childrenHtml), 0, 6);
+                $btnCls = match ($variant) {
+                    'primary' => 'bg-blue-600 text-white hover:bg-blue-700 border-blue-600',
+                    'subtle'  => 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-200',
+                    default   => 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
+                };
+                return "<div class=\"relative inline-block text-left {$customClass}\" data-oneweb-dropdown>\n"
+                     . "  <button type=\"button\" data-oneweb-dropdown-toggle=\"{$dropId}\" class=\"inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer {$btnCls}\">\n"
+                     . "    <span>{$label}</span><i class=\"fa-solid fa-chevron-down text-[10px] opacity-70\"></i>\n"
+                     . "  </button>\n"
+                     . "  <div id=\"{$dropId}\" data-oneweb-dropdown-menu class=\"hidden absolute {$align} mt-2 w-48 rounded-xl bg-white border border-slate-200 shadow-lg py-1.5 z-40 text-xs\">\n"
+                     . "    {$childrenHtml}\n"
+                     . "  </div>\n"
+                     . "</div>";
+
+            case 'dropdown-item':
+                $href = $attributes['href'] ?? null;
+                $icon = trim((string)($attributes['icon'] ?? ''));
+                $iconTag = $icon !== '' ? '<i class="' . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . ' w-4 text-center text-slate-400"></i> ' : '';
+                $extra = self::buildExtraAttrs($attributes, ['href', 'icon', 'class']);
+                $itemCls = "w-full flex items-center gap-2 px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 hover:text-blue-700 font-medium transition-colors cursor-pointer {$customClass}";
+                if ($href !== null) {
+                    return "<a href=\"" . htmlspecialchars((string)$href, ENT_QUOTES, 'UTF-8') . "\" class=\"{$itemCls}\"{$extra}>{$iconTag}{$childrenHtml}</a>";
+                }
+                return "<button type=\"button\" class=\"{$itemCls}\"{$extra}>{$iconTag}{$childrenHtml}</button>";
+
+            case 'accordion-item':
+                $title = htmlspecialchars((string)($attributes['title'] ?? 'Details'), ENT_QUOTES, 'UTF-8');
+                $openAttr = (!empty($attributes['open']) && in_array(strtolower((string)$attributes['open']), ['1', 'true', 'yes', 'on'], true)) ? ' open' : '';
+                return "<details class=\"group rounded-xl border border-slate-200 bg-white overflow-hidden {$customClass}\"{$openAttr}>\n"
+                     . "  <summary class=\"flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-900 cursor-pointer select-none list-none hover:bg-slate-50 transition-colors\">\n"
+                     . "    <span>{$title}</span>\n"
+                     . "    <i class=\"fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-150 group-open:rotate-180\"></i>\n"
+                     . "  </summary>\n"
+                     . "  <div class=\"px-4 pb-4 pt-1 text-sm text-slate-600 border-t border-slate-100 leading-relaxed\">{$childrenHtml}</div>\n"
+                     . "</details>";
+
+            case 'accordion':
+                if (!empty($attributes['title'])) {
+                    return self::render('accordion-item', $attributes, $childrenHtml, $context);
+                }
+                return "<div class=\"space-y-2.5 {$customClass}\">\n{$childrenHtml}\n</div>";
 
             case 'badge':
                 $variant = $attributes['variant'] ?? 'info';
@@ -153,6 +560,8 @@ class ComponentRegistry
                 $label = isset($attributes['label']) ? htmlspecialchars((string)$attributes['label'], ENT_QUOTES, 'UTF-8') : null;
                 $inputType = strtolower((string)($attributes['type'] ?? 'text'));
                 $placeholder = isset($attributes['placeholder']) ? htmlspecialchars((string)$attributes['placeholder'], ENT_QUOTES, 'UTF-8') : '';
+                $isCompact = (!empty($attributes['compact']) && $attributes['compact'] !== 'false') || (($attributes['size'] ?? '') === 'sm');
+                $wrapperCustom = trim((string)($attributes['wrapper-class'] ?? ''));
 
                 // Resolve value, falling back to old input on validation failure (never repopulate password/file)
                 $rawVal = $attributes['value'] ?? null;
@@ -169,17 +578,21 @@ class ComponentRegistry
                         $value = htmlspecialchars((string)$context['request'][$rawName], ENT_QUOTES, 'UTF-8');
                     }
                 }
-                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'type', 'placeholder', 'value', 'live-target', 'class']);
+                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'type', 'placeholder', 'value', 'live-target', 'compact', 'size', 'wrapper-class', 'class']);
 
-                $html = "<div class=\"flex flex-col gap-1.5 mb-4\">\n";
+                $wrapCls = $wrapperCustom !== '' ? $wrapperCustom : ('flex flex-col gap-1.5 ' . ($isCompact ? 'mb-0' : 'mb-4'));
+                $padCls = $isCompact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2.5 text-sm';
+
+                $html = "<div class=\"{$wrapCls}\">\n";
                 if ($label !== null) {
-                    $html .= "  <label class=\"text-sm font-medium text-gray-700\">{$label}</label>\n";
+                    $lblCls = $isCompact ? 'text-xs font-medium text-gray-700' : 'text-sm font-medium text-gray-700';
+                    $html .= "  <label class=\"{$lblCls}\">{$label}</label>\n";
                 }
                 if ($inputType === 'textarea') {
-                    $html .= "  <textarea name=\"{$nameAttr}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full px-3.5 py-2.5 bg-white border {$borderClass} rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">{$value}</textarea>\n";
+                    $html .= "  <textarea name=\"{$nameAttr}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full {$padCls} bg-white border {$borderClass} rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">{$value}</textarea>\n";
                 } else {
                     $escapedType = htmlspecialchars($inputType, ENT_QUOTES, 'UTF-8');
-                    $html .= "  <input type=\"{$escapedType}\" name=\"{$nameAttr}\" value=\"{$value}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full px-3.5 py-2.5 bg-white border {$borderClass} rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">\n";
+                    $html .= "  <input type=\"{$escapedType}\" name=\"{$nameAttr}\" value=\"{$value}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full {$padCls} bg-white border {$borderClass} rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">\n";
                 }
                 if ($fieldErr) {
                     $html .= "  <p class=\"text-xs text-red-600 font-medium\">" . htmlspecialchars($fieldErr, ENT_QUOTES, 'UTF-8') . "</p>\n";
@@ -187,12 +600,148 @@ class ComponentRegistry
                 $html .= "</div>";
                 return $html;
 
+            case 'kpi':
+                $title = htmlspecialchars((string)($attributes['title'] ?? 'Metric'), ENT_QUOTES, 'UTF-8');
+                $value = htmlspecialchars((string)($attributes['value'] ?? '0'), ENT_QUOTES, 'UTF-8');
+                $hint = isset($attributes['hint']) ? (string)$attributes['hint'] : '';
+                $icon = trim((string)($attributes['icon'] ?? 'fa-solid fa-chart-simple'));
+                $variant = strtolower((string)($attributes['variant'] ?? 'blue'));
+                $href = isset($attributes['href']) ? (string)$attributes['href'] : '';
+                $hrefLabel = htmlspecialchars((string)($attributes['href-label'] ?? 'View details'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['title', 'value', 'hint', 'icon', 'variant', 'href', 'href-label', 'class']);
+
+                [$valColor, $iconBg] = match ($variant) {
+                    'indigo'  => ['text-indigo-600', 'bg-indigo-50 text-indigo-600'],
+                    'amber'   => ['text-amber-600', 'bg-amber-50 text-amber-600'],
+                    'emerald' => ['text-emerald-600', 'bg-emerald-50 text-emerald-600'],
+                    'rose'    => ['text-rose-600', 'bg-rose-50 text-rose-600'],
+                    'slate'   => ['text-slate-900', 'bg-blue-50 text-blue-600'],
+                    default   => ['text-blue-600', 'bg-blue-50 text-blue-600'],
+                };
+
+                $subHtml = '';
+                if ($href !== '') {
+                    $subHtml = "<div class=\"text-xs mt-2\"><a href=\"" . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" class=\"font-semibold text-blue-600 hover:underline\">{$hrefLabel} &rarr;</a></div>";
+                } elseif (trim($childrenHtml) !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">{$childrenHtml}</div>";
+                } elseif ($hint !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">" . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8') . "</div>";
+                }
+
+                return "<div class=\"bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex items-start justify-between {$customClass}\"{$extra}>\n"
+                     . "  <div>\n"
+                     . "    <div class=\"text-xs font-semibold text-slate-500\">{$title}</div>\n"
+                     . "    <div class=\"text-3xl font-extrabold {$valColor} mt-1\">{$value}</div>\n"
+                     . ($subHtml !== '' ? "    {$subHtml}\n" : '')
+                     . "  </div>\n"
+                     . "  <span class=\"w-10 h-10 rounded-xl {$iconBg} flex items-center justify-center text-sm shrink-0\">\n"
+                     . "    <i class=\"" . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . "\"></i>\n"
+                     . "  </span>\n"
+                     . "</div>";
+
+            case 'login':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirect = htmlspecialchars((string)($attributes['redirect'] ?? '/'), ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Sign In');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Sign in with your email and password.');
+                $forgotHref = (string)($attributes['forgot-href'] ?? '/forgot-password');
+                $regHref = (string)($attributes['register-href'] ?? '/register');
+                $sig = FormHandler::generateSignature('login', $table, '', '', (string)($attributes['redirect'] ?? '/'));
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"login\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Enter your password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Sign In', $context) . "\n"
+                      . "</form>\n"
+                      . "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\">\n"
+                      . ($forgotHref !== '' ? "  <a href=\"" . htmlspecialchars($forgotHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-neutral-600 hover:text-blue-600 hover:underline\">Forgot password?</a>\n" : '<span></span>')
+                      . ($regHref !== '' ? "  <a href=\"" . htmlspecialchars($regHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Create an account</a>\n" : '')
+                      . "</div>";
+                return self::render('card', ['title' => $title, 'badge' => 'Account', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'register':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Create Account');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $fields = 'name,email,password';
+                $validate = 'name|required|min:2;email|required|email;password|required|min:6|confirmed';
+                $sigExtra = FormHandler::buildSignatureExtra('', '', '', '', '', '', '', $validate);
+                $sig = FormHandler::generateSignature('register', $table, '', $fields, $redirectRaw, $sigExtra);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"register\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_fields\" value=\"{$fields}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_validate\" value=\"{$validate}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'name', 'label' => 'Full Name', 'placeholder' => 'Your name', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm Password', 'placeholder' => 'Repeat password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Create Account', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\"><span>Already registered?</span><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Register', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
+            case 'forgot-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/forgot-password');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Reset Your Password');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Enter your account email address and we will send a password reset link.');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $sig = FormHandler::generateSignature('forgot_password', $table, '', '', $redirectRaw);
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"forgot_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Send Reset Link', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 text-center text-xs text-neutral-500\"><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">&larr; Back to Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Recovery', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'reset-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/login');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Set a New Password');
+                $tokenVal = htmlspecialchars((string)($context['request']['token'] ?? $_GET['token'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $emailVal = (string)($context['request']['email'] ?? $_GET['email'] ?? '');
+                $sig = FormHandler::generateSignature('reset_password', $table, '', '', $redirectRaw);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"reset_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . "  <input type=\"hidden\" name=\"token\" value=\"{$tokenVal}\" />\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'value' => $emailVal, 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'New Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm New Password', 'placeholder' => 'Repeat new password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Update Password', $context) . "\n"
+                      . "</form>";
+                return self::render('card', ['title' => $title, 'badge' => 'Security', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
             case 'textarea':
                 $rawName = (string)($attributes['name'] ?? '');
                 $nameAttr = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
                 $label = isset($attributes['label']) ? htmlspecialchars((string)$attributes['label'], ENT_QUOTES, 'UTF-8') : null;
                 $placeholder = isset($attributes['placeholder']) ? htmlspecialchars((string)$attributes['placeholder'], ENT_QUOTES, 'UTF-8') : '';
                 $rows = htmlspecialchars((string)($attributes['rows'] ?? '4'), ENT_QUOTES, 'UTF-8');
+                $isCompact = (!empty($attributes['compact']) && $attributes['compact'] !== 'false') || (($attributes['size'] ?? '') === 'sm');
+                $wrapperCustom = trim((string)($attributes['wrapper-class'] ?? ''));
                 $rawVal = $attributes['value'] ?? ($rawName !== '' ? ($context['old'][$rawName] ?? '') : '');
                 if (trim($childrenHtml) !== '' && $rawVal === '') {
                     $valText = $childrenHtml;
@@ -201,30 +750,191 @@ class ComponentRegistry
                 }
                 $fieldErr = ($rawName !== '' && !empty($context['errors'][$rawName])) ? $context['errors'][$rawName] : null;
                 $borderClass = $fieldErr ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500';
-                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'placeholder', 'rows', 'value', 'class']);
+                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'placeholder', 'rows', 'value', 'compact', 'size', 'wrapper-class', 'class']);
 
-                $html = "<div class=\"flex flex-col gap-1.5 mb-4\">\n";
+                $wrapCls = $wrapperCustom !== '' ? $wrapperCustom : ('flex flex-col gap-1.5 ' . ($isCompact ? 'mb-0' : 'mb-4'));
+                $padCls = $isCompact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2.5 text-sm';
+
+                $html = "<div class=\"{$wrapCls}\">\n";
                 if ($label !== null) {
-                    $html .= "  <label class=\"text-sm font-medium text-gray-700\">{$label}</label>\n";
+                    $lblCls = $isCompact ? 'text-xs font-medium text-gray-700' : 'text-sm font-medium text-gray-700';
+                    $html .= "  <label class=\"{$lblCls}\">{$label}</label>\n";
                 }
-                $html .= "  <textarea name=\"{$nameAttr}\" rows=\"{$rows}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full px-3.5 py-2.5 bg-white border {$borderClass} rounded-lg text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">{$valText}</textarea>\n";
+                $html .= "  <textarea name=\"{$nameAttr}\" rows=\"{$rows}\" placeholder=\"{$placeholder}\"{$extra} class=\"w-full {$padCls} bg-white border {$borderClass} rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 transition-colors {$customClass}\">{$valText}</textarea>\n";
                 if ($fieldErr) {
                     $html .= "  <p class=\"text-xs text-red-600 font-medium\">" . htmlspecialchars($fieldErr, ENT_QUOTES, 'UTF-8') . "</p>\n";
                 }
                 $html .= "</div>";
                 return $html;
 
+            case 'kpi':
+                $title = htmlspecialchars((string)($attributes['title'] ?? 'Metric'), ENT_QUOTES, 'UTF-8');
+                $value = htmlspecialchars((string)($attributes['value'] ?? '0'), ENT_QUOTES, 'UTF-8');
+                $hint = isset($attributes['hint']) ? (string)$attributes['hint'] : '';
+                $icon = trim((string)($attributes['icon'] ?? 'fa-solid fa-chart-simple'));
+                $variant = strtolower((string)($attributes['variant'] ?? 'blue'));
+                $href = isset($attributes['href']) ? (string)$attributes['href'] : '';
+                $hrefLabel = htmlspecialchars((string)($attributes['href-label'] ?? 'View details'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['title', 'value', 'hint', 'icon', 'variant', 'href', 'href-label', 'class']);
+
+                [$valColor, $iconBg] = match ($variant) {
+                    'indigo'  => ['text-indigo-600', 'bg-indigo-50 text-indigo-600'],
+                    'amber'   => ['text-amber-600', 'bg-amber-50 text-amber-600'],
+                    'emerald' => ['text-emerald-600', 'bg-emerald-50 text-emerald-600'],
+                    'rose'    => ['text-rose-600', 'bg-rose-50 text-rose-600'],
+                    'slate'   => ['text-slate-900', 'bg-blue-50 text-blue-600'],
+                    default   => ['text-blue-600', 'bg-blue-50 text-blue-600'],
+                };
+
+                $subHtml = '';
+                if ($href !== '') {
+                    $subHtml = "<div class=\"text-xs mt-2\"><a href=\"" . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" class=\"font-semibold text-blue-600 hover:underline\">{$hrefLabel} &rarr;</a></div>";
+                } elseif (trim($childrenHtml) !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">{$childrenHtml}</div>";
+                } elseif ($hint !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">" . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8') . "</div>";
+                }
+
+                return "<div class=\"bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex items-start justify-between {$customClass}\"{$extra}>\n"
+                     . "  <div>\n"
+                     . "    <div class=\"text-xs font-semibold text-slate-500\">{$title}</div>\n"
+                     . "    <div class=\"text-3xl font-extrabold {$valColor} mt-1\">{$value}</div>\n"
+                     . ($subHtml !== '' ? "    {$subHtml}\n" : '')
+                     . "  </div>\n"
+                     . "  <span class=\"w-10 h-10 rounded-xl {$iconBg} flex items-center justify-center text-sm shrink-0\">\n"
+                     . "    <i class=\"" . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . "\"></i>\n"
+                     . "  </span>\n"
+                     . "</div>";
+
+            case 'login':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirect = htmlspecialchars((string)($attributes['redirect'] ?? '/'), ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Sign In');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Sign in with your email and password.');
+                $forgotHref = (string)($attributes['forgot-href'] ?? '/forgot-password');
+                $regHref = (string)($attributes['register-href'] ?? '/register');
+                $sig = FormHandler::generateSignature('login', $table, '', '', (string)($attributes['redirect'] ?? '/'));
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"login\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Enter your password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Sign In', $context) . "\n"
+                      . "</form>\n"
+                      . "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\">\n"
+                      . ($forgotHref !== '' ? "  <a href=\"" . htmlspecialchars($forgotHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-neutral-600 hover:text-blue-600 hover:underline\">Forgot password?</a>\n" : '<span></span>')
+                      . ($regHref !== '' ? "  <a href=\"" . htmlspecialchars($regHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Create an account</a>\n" : '')
+                      . "</div>";
+                return self::render('card', ['title' => $title, 'badge' => 'Account', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'register':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Create Account');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $fields = 'name,email,password';
+                $validate = 'name|required|min:2;email|required|email;password|required|min:6|confirmed';
+                $sigExtra = FormHandler::buildSignatureExtra('', '', '', '', '', '', '', $validate);
+                $sig = FormHandler::generateSignature('register', $table, '', $fields, $redirectRaw, $sigExtra);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"register\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_fields\" value=\"{$fields}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_validate\" value=\"{$validate}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'name', 'label' => 'Full Name', 'placeholder' => 'Your name', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm Password', 'placeholder' => 'Repeat password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Create Account', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\"><span>Already registered?</span><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Register', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
+            case 'forgot-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/forgot-password');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Reset Your Password');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Enter your account email address and we will send a password reset link.');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $sig = FormHandler::generateSignature('forgot_password', $table, '', '', $redirectRaw);
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"forgot_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Send Reset Link', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 text-center text-xs text-neutral-500\"><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">&larr; Back to Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Recovery', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'reset-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/login');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Set a New Password');
+                $tokenVal = htmlspecialchars((string)($context['request']['token'] ?? $_GET['token'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $emailVal = (string)($context['request']['email'] ?? $_GET['email'] ?? '');
+                $sig = FormHandler::generateSignature('reset_password', $table, '', '', $redirectRaw);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"reset_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . "  <input type=\"hidden\" name=\"token\" value=\"{$tokenVal}\" />\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'value' => $emailVal, 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'New Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm New Password', 'placeholder' => 'Repeat new password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Update Password', $context) . "\n"
+                      . "</form>";
+                return self::render('card', ['title' => $title, 'badge' => 'Security', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
             case 'select':
                 $rawName = (string)($attributes['name'] ?? '');
                 $nameAttr = htmlspecialchars($rawName, ENT_QUOTES, 'UTF-8');
                 $label = isset($attributes['label']) ? htmlspecialchars((string)$attributes['label'], ENT_QUOTES, 'UTF-8') : null;
                 $selectedVal = (string)($attributes['value'] ?? ($rawName !== '' ? ($context['old'][$rawName] ?? '') : ''));
+                $isCompact = (!empty($attributes['compact']) && $attributes['compact'] !== 'false') || (($attributes['size'] ?? '') === 'sm');
+                $wrapperCustom = trim((string)($attributes['wrapper-class'] ?? ''));
                 $fieldErr = ($rawName !== '' && !empty($context['errors'][$rawName])) ? $context['errors'][$rawName] : null;
                 $borderClass = $fieldErr ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500';
-                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'options', 'value', 'class']);
+                $extra = self::buildExtraAttrs($attributes, ['name', 'label', 'options', 'from', 'where', 'order', 'option-value', 'option-label', 'empty-option', 'value', 'compact', 'size', 'wrapper-class', 'class']);
 
                 $optionsHtml = $childrenHtml;
-                if (!empty($attributes['options']) && is_string($attributes['options'])) {
+                if (!empty($attributes['from']) && is_string($attributes['from'])) {
+                    $optionsHtml = '';
+                    if (!empty($attributes['empty-option'])) {
+                        $optionsHtml .= '<option value="">' . htmlspecialchars((string)$attributes['empty-option'], ENT_QUOTES, 'UTF-8') . '</option>';
+                    }
+                    $fromTbl = preg_replace('/[^a-zA-Z0-9_]/', '', $attributes['from']);
+                    $valCol = (string)($attributes['option-value'] ?? 'id');
+                    $lblCol = (string)($attributes['option-label'] ?? 'name');
+                    $whereStr = isset($attributes['where']) && trim((string)$attributes['where']) !== '' ? (string)$attributes['where'] : null;
+                    $orderStr = isset($attributes['order']) && trim((string)$attributes['order']) !== '' ? (string)$attributes['order'] : ($lblCol . ' asc');
+                    try {
+                        $dbRows = Database::queryOptions($fromTbl, ['where' => $whereStr, 'orderBy' => $orderStr]) ?: [];
+                        foreach ($dbRows as $dbRow) {
+                            $rArr = (array)$dbRow;
+                            $oVal = (string)($rArr[$valCol] ?? '');
+                            $oLabel = (string)($rArr[$lblCol] ?? $rArr['title'] ?? $oVal);
+                            $isSel = ($selectedVal !== '' && $selectedVal === $oVal) ? ' selected' : '';
+                            $optionsHtml .= '<option value="' . htmlspecialchars($oVal, ENT_QUOTES, 'UTF-8') . '"' . $isSel . '>' . htmlspecialchars($oLabel, ENT_QUOTES, 'UTF-8') . '</option>';
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                } elseif (!empty($attributes['options']) && is_string($attributes['options'])) {
                     $optionsHtml = '';
                     foreach (explode(',', $attributes['options']) as $optRaw) {
                         $optRaw = trim($optRaw);
@@ -240,16 +950,154 @@ class ComponentRegistry
                     }
                 }
 
-                $html = "<div class=\"flex flex-col gap-1.5 mb-4\">\n";
+                $wrapCls = $wrapperCustom !== '' ? $wrapperCustom : ('flex flex-col gap-1.5 ' . ($isCompact ? 'mb-0' : 'mb-4'));
+                $padCls = $isCompact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2.5 text-sm';
+
+                $html = "<div class=\"{$wrapCls}\">\n";
                 if ($label !== null) {
-                    $html .= "  <label class=\"text-sm font-medium text-gray-700\">{$label}</label>\n";
+                    $lblCls = $isCompact ? 'text-xs font-medium text-gray-700' : 'text-sm font-medium text-gray-700';
+                    $html .= "  <label class=\"{$lblCls}\">{$label}</label>\n";
                 }
-                $html .= "  <select name=\"{$nameAttr}\"{$extra} class=\"w-full px-3.5 py-2.5 bg-white border {$borderClass} rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-1 transition-colors {$customClass}\">\n{$optionsHtml}\n  </select>\n";
+                $html .= "  <select name=\"{$nameAttr}\"{$extra} class=\"w-full {$padCls} bg-white border {$borderClass} rounded-lg text-gray-900 focus:outline-none focus:ring-1 transition-colors {$customClass}\">\n{$optionsHtml}\n  </select>\n";
                 if ($fieldErr) {
                     $html .= "  <p class=\"text-xs text-red-600 font-medium\">" . htmlspecialchars($fieldErr, ENT_QUOTES, 'UTF-8') . "</p>\n";
                 }
                 $html .= "</div>";
                 return $html;
+
+            case 'kpi':
+                $title = htmlspecialchars((string)($attributes['title'] ?? 'Metric'), ENT_QUOTES, 'UTF-8');
+                $value = htmlspecialchars((string)($attributes['value'] ?? '0'), ENT_QUOTES, 'UTF-8');
+                $hint = isset($attributes['hint']) ? (string)$attributes['hint'] : '';
+                $icon = trim((string)($attributes['icon'] ?? 'fa-solid fa-chart-simple'));
+                $variant = strtolower((string)($attributes['variant'] ?? 'blue'));
+                $href = isset($attributes['href']) ? (string)$attributes['href'] : '';
+                $hrefLabel = htmlspecialchars((string)($attributes['href-label'] ?? 'View details'), ENT_QUOTES, 'UTF-8');
+                $extra = self::buildExtraAttrs($attributes, ['title', 'value', 'hint', 'icon', 'variant', 'href', 'href-label', 'class']);
+
+                [$valColor, $iconBg] = match ($variant) {
+                    'indigo'  => ['text-indigo-600', 'bg-indigo-50 text-indigo-600'],
+                    'amber'   => ['text-amber-600', 'bg-amber-50 text-amber-600'],
+                    'emerald' => ['text-emerald-600', 'bg-emerald-50 text-emerald-600'],
+                    'rose'    => ['text-rose-600', 'bg-rose-50 text-rose-600'],
+                    'slate'   => ['text-slate-900', 'bg-blue-50 text-blue-600'],
+                    default   => ['text-blue-600', 'bg-blue-50 text-blue-600'],
+                };
+
+                $subHtml = '';
+                if ($href !== '') {
+                    $subHtml = "<div class=\"text-xs mt-2\"><a href=\"" . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . "\" class=\"font-semibold text-blue-600 hover:underline\">{$hrefLabel} &rarr;</a></div>";
+                } elseif (trim($childrenHtml) !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">{$childrenHtml}</div>";
+                } elseif ($hint !== '') {
+                    $subHtml = "<div class=\"text-xs text-slate-500 mt-2\">" . htmlspecialchars($hint, ENT_QUOTES, 'UTF-8') . "</div>";
+                }
+
+                return "<div class=\"bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs flex items-start justify-between {$customClass}\"{$extra}>\n"
+                     . "  <div>\n"
+                     . "    <div class=\"text-xs font-semibold text-slate-500\">{$title}</div>\n"
+                     . "    <div class=\"text-3xl font-extrabold {$valColor} mt-1\">{$value}</div>\n"
+                     . ($subHtml !== '' ? "    {$subHtml}\n" : '')
+                     . "  </div>\n"
+                     . "  <span class=\"w-10 h-10 rounded-xl {$iconBg} flex items-center justify-center text-sm shrink-0\">\n"
+                     . "    <i class=\"" . htmlspecialchars($icon, ENT_QUOTES, 'UTF-8') . "\"></i>\n"
+                     . "  </span>\n"
+                     . "</div>";
+
+            case 'login':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirect = htmlspecialchars((string)($attributes['redirect'] ?? '/'), ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Sign In');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Sign in with your email and password.');
+                $forgotHref = (string)($attributes['forgot-href'] ?? '/forgot-password');
+                $regHref = (string)($attributes['register-href'] ?? '/register');
+                $sig = FormHandler::generateSignature('login', $table, '', '', (string)($attributes['redirect'] ?? '/'));
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"login\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Enter your password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Sign In', $context) . "\n"
+                      . "</form>\n"
+                      . "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\">\n"
+                      . ($forgotHref !== '' ? "  <a href=\"" . htmlspecialchars($forgotHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-neutral-600 hover:text-blue-600 hover:underline\">Forgot password?</a>\n" : '<span></span>')
+                      . ($regHref !== '' ? "  <a href=\"" . htmlspecialchars($regHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Create an account</a>\n" : '')
+                      . "</div>";
+                return self::render('card', ['title' => $title, 'badge' => 'Account', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'register':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Create Account');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $fields = 'name,email,password';
+                $validate = 'name|required|min:2;email|required|email;password|required|min:6|confirmed';
+                $sigExtra = FormHandler::buildSignatureExtra('', '', '', '', '', '', '', $validate);
+                $sig = FormHandler::generateSignature('register', $table, '', $fields, $redirectRaw, $sigExtra);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"register\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_fields\" value=\"{$fields}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_validate\" value=\"{$validate}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'name', 'label' => 'Full Name', 'placeholder' => 'Your name', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm Password', 'placeholder' => 'Repeat password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Create Account', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 flex items-center justify-between text-xs text-neutral-500\"><span>Already registered?</span><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Register', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
+
+            case 'forgot-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/forgot-password');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Reset Your Password');
+                $subtitle = (string)($attributes['subtitle'] ?? 'Enter your account email address and we will send a password reset link.');
+                $loginHref = (string)($attributes['login-href'] ?? '/login');
+                $sig = FormHandler::generateSignature('forgot_password', $table, '', '', $redirectRaw);
+
+                $body = ($subtitle !== '' ? "<p class=\"text-xs text-neutral-500 mb-5\">" . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . "</p>\n" : '')
+                      . "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"forgot_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'placeholder' => 'you@example.com', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Send Reset Link', $context) . "\n"
+                      . "</form>\n"
+                      . ($loginHref !== '' ? "<div class=\"mt-6 pt-4 border-t border-neutral-100 text-center text-xs text-neutral-500\"><a href=\"" . htmlspecialchars($loginHref, ENT_QUOTES, 'UTF-8') . "\" class=\"text-blue-600 font-semibold hover:underline\">&larr; Back to Sign In</a></div>" : '');
+                return self::render('card', ['title' => $title, 'badge' => 'Recovery', 'badge-variant' => 'info', 'class' => $customClass], $body, $context);
+
+            case 'reset-password':
+                $table = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($attributes['table'] ?? 'users')) ?: 'users';
+                $redirectRaw = (string)($attributes['redirect'] ?? '/login');
+                $redirect = htmlspecialchars($redirectRaw, ENT_QUOTES, 'UTF-8');
+                $title = (string)($attributes['title'] ?? 'Set a New Password');
+                $tokenVal = htmlspecialchars((string)($context['request']['token'] ?? $_GET['token'] ?? ''), ENT_QUOTES, 'UTF-8');
+                $emailVal = (string)($context['request']['email'] ?? $_GET['email'] ?? '');
+                $sig = FormHandler::generateSignature('reset_password', $table, '', '', $redirectRaw);
+
+                $body = "<form method=\"POST\" action=\"\" class=\"space-y-4\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_action\" value=\"reset_password\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_table\" value=\"{$table}\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n"
+                      . "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"{$redirect}\">\n"
+                      . "  <input type=\"hidden\" name=\"token\" value=\"{$tokenVal}\" />\n"
+                      . self::render('input', ['name' => 'email', 'type' => 'email', 'label' => 'Email Address', 'value' => $emailVal, 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password', 'type' => 'password', 'label' => 'New Password', 'placeholder' => 'Minimum 6 characters', 'required' => true], '', $context) . "\n"
+                      . self::render('input', ['name' => 'password_confirmation', 'type' => 'password', 'label' => 'Confirm New Password', 'placeholder' => 'Repeat new password', 'required' => true], '', $context) . "\n"
+                      . self::render('button', ['type' => 'submit', 'variant' => 'primary', 'class' => 'w-full rounded-full'], 'Update Password', $context) . "\n"
+                      . "</form>";
+                return self::render('card', ['title' => $title, 'badge' => 'Security', 'badge-variant' => 'success', 'class' => $customClass], $body, $context);
 
             case 'form':
                 $extra = self::buildExtraAttrs($attributes, ['class']);
@@ -257,73 +1105,9 @@ class ComponentRegistry
 
             case 'table':
                 $from = $attributes['from'] ?? null;
-                $where = $attributes['where'] ?? null;
-                $order = $attributes['order'] ?? 'id desc';
-                $limit = isset($attributes['limit']) ? (int)$attributes['limit'] : 50;
-                $allowDelete = isset($attributes['delete']) && ($attributes['delete'] === true || $attributes['delete'] === 'true' || $attributes['delete'] === '1');
-                $emptyText = htmlspecialchars((string)($attributes['empty'] ?? "No records found in table '{$from}'."), ENT_QUOTES, 'UTF-8');
-                $columns = isset($attributes['columns']) ? array_map('trim', explode(',', $attributes['columns'])) : [];
-
                 if ($from !== null) {
-                    $records = Database::query($from, $where, $order, $limit);
-                    if (empty($records)) {
-                        return "<div class=\"rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-500 text-sm {$customClass}\">{$emptyText}</div>";
-                    }
-
-                    $firstRow = (array)$records[0];
-                    $displayCols = !empty($columns) ? $columns : array_keys($firstRow);
-
-                    $html = "<div class=\"overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm {$customClass}\">\n";
-                    $html .= "  <table class=\"min-w-full divide-y divide-gray-200 text-sm text-left\">\n";
-                    $html .= "    <thead class=\"bg-gray-50 text-gray-700 font-semibold uppercase text-xs tracking-wider\">\n";
-                    $html .= "      <tr>\n";
-                    foreach ($displayCols as $col) {
-                        $isNum = in_array(strtolower($col), ['amount', 'price', 'debit', 'credit', 'balance', 'total'], true);
-                        $align = $isNum ? 'text-right' : 'text-left';
-                        $html .= "        <th class=\"px-4 py-3 border-b border-gray-200 {$align}\">" . htmlspecialchars(ucfirst(str_replace('_', ' ', $col))) . "</th>\n";
-                    }
-                    if ($allowDelete) {
-                        $html .= "        <th class=\"px-4 py-3 border-b border-gray-200 text-right\">Action</th>\n";
-                    }
-                    $html .= "      </tr>\n";
-                    $html .= "    </thead>\n";
-                    $html .= "    <tbody class=\"divide-y divide-gray-100 text-gray-800\">\n";
-                    foreach ($records as $row) {
-                        $rowArr = (array)$row;
-                        $html .= "      <tr class=\"hover:bg-gray-50/80 transition-colors\">\n";
-                        foreach ($displayCols as $col) {
-                            $val = $rowArr[$col] ?? '';
-                            $isNum = in_array(strtolower($col), ['amount', 'price', 'debit', 'credit', 'balance', 'total'], true);
-                            if ($isNum && is_numeric($val)) {
-                                $formattedVal = number_format((float)$val, 2, '.', ',');
-                                $html .= "        <td class=\"px-4 py-3 text-right font-mono font-medium\">{$formattedVal}</td>\n";
-                            } else {
-                                $html .= "        <td class=\"px-4 py-3 text-left\">" . htmlspecialchars((string)$val) . "</td>\n";
-                            }
-                        }
-                        if ($allowDelete && isset($rowArr['id'])) {
-                            $rowWhere = 'id = ' . (int)$rowArr['id'];
-                            $redirectUrl = $_SERVER['REQUEST_URI'] ?? '/';
-                            $sig = FormHandler::generateSignature('delete', $from, $rowWhere, '', $redirectUrl);
-                            $html .= "        <td class=\"px-4 py-3 text-right\">\n";
-                            $html .= "          <form method=\"POST\" action=\"\" class=\"inline-block\">\n";
-                            $html .= "            <input type=\"hidden\" name=\"_oneweb_action\" value=\"delete\">\n";
-                            $html .= "            <input type=\"hidden\" name=\"_oneweb_table\" value=\"" . htmlspecialchars($from, ENT_QUOTES, 'UTF-8') . "\">\n";
-                            $html .= "            <input type=\"hidden\" name=\"_oneweb_where\" value=\"" . htmlspecialchars($rowWhere, ENT_QUOTES, 'UTF-8') . "\">\n";
-                            $html .= "            <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($sig, ENT_QUOTES, 'UTF-8') . "\">\n";
-                            $html .= "            <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"" . htmlspecialchars($redirectUrl, ENT_QUOTES, 'UTF-8') . "\">\n";
-                            $html .= "            <button type=\"submit\" class=\"text-xs font-medium text-red-600 hover:text-red-800 px-2.5 py-1 rounded border border-red-200 hover:bg-red-50 transition-colors cursor-pointer\">Delete</button>\n";
-                            $html .= "          </form>\n";
-                            $html .= "        </td>\n";
-                        }
-                        $html .= "      </tr>\n";
-                    }
-                    $html .= "    </tbody>\n";
-                    $html .= "  </table>\n";
-                    $html .= "</div>\n";
-                    return $html;
+                    return EditorialComponents::renderDataTable($attributes, $customClass, $context);
                 }
-
                 return "<div class=\"overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm {$customClass}\">\n<table class=\"min-w-full divide-y divide-gray-200 text-sm text-left\">\n{$childrenHtml}\n</table>\n</div>";
 
             case 'pagination':

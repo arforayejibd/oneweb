@@ -1,0 +1,90 @@
+@layout "admin"
+@protect role="admin,editor,author" redirect="/login"
+@fetch allPosts from posts order by id desc
+@fetch pubPosts from posts where status = "published"
+@fetch draftPosts from posts where status = "draft"
+@fetch pendingComments from comments where status = "pending" order by id desc limit 5
+@fetch subs from subscribers
+@fetch cats from categories
+@fetch allUsers from users
+
+@section "title", "Overview — OneWeb Admin"
+@section "heading", "Dashboard Overview"
+
+@section "content"
+    <!-- KPI Metric Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+        <one-kpi title="Total Articles" value="{{ allPosts.count }}" icon="fa-regular fa-newspaper" variant="slate">
+            <span class="font-semibold text-emerald-600">{{ pubPosts.count }} live</span> &middot; {{ draftPosts.count }} drafts
+        </one-kpi>
+
+        <one-kpi title="Total Reads" value="{{ allPosts.sum('views') | number }}" icon="fa-regular fa-eye" variant="indigo">
+            <span class="font-semibold text-rose-600">{{ allPosts.sum('likes') | number }}</span> reader likes
+        </one-kpi>
+
+        <one-kpi title="Pending Comments" value="{{ pendingComments.count }}" icon="fa-regular fa-comments" variant="amber" href="/admin/comments" href-label="Open moderation" />
+
+        <one-kpi title="Subscribers" value="{{ subs.count }}" icon="fa-regular fa-envelope" variant="emerald" hint="{{ cats.count }} categories &middot; {{ allUsers.count }} staff/users" />
+    </div>
+
+    <!-- Built-in SVG Analytics Charts -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <one-chart type="bar" table="posts" label-col="category" value-col="views" aggregate="sum" title="Views by Category" color="#2563eb" />
+        <one-chart type="bar" table="posts" label-col="category" value-col="id" aggregate="count" title="Articles by Category" color="#4f46e5" />
+    </div>
+
+    <!-- Bottom Dual Worklists -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-7">
+            <one-card title="Recent Articles" badge="Latest" badge-variant="info">
+                <div class="divide-y divide-slate-100 mt-2">
+                    @forelse(allPosts as p)
+                        @if(loop.index < 6)
+                            <div class="py-3 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <a href="/article/{{ p.slug | default(p.id) }}" class="text-sm font-bold text-slate-900 hover:text-blue-600 truncate block">{{ p.title }}</a>
+                                    <div class="text-xs text-slate-500 mt-0.5">
+                                        {{ p.category }} &middot; {{ p.views | default(0) }} views &middot;
+                                        <span class="font-semibold @if(p.status == 'published') text-emerald-600 @else text-amber-600 @endif">{{ p.status }}</span>
+                                    </div>
+                                </div>
+                                <a href="/admin/post-editor?id={{ p.id }}" class="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0">Edit</a>
+                            </div>
+                        @endif
+                    @empty
+                        <p class="text-sm text-slate-500 py-4">No posts yet. Click "New Post" above to start publishing.</p>
+                    @endforelse
+                </div>
+                <div class="pt-4 mt-2 border-t border-slate-100 flex items-center justify-between">
+                    <a href="/admin/posts" class="text-xs font-semibold text-blue-600 hover:underline">Manage all posts &rarr;</a>
+                    <one-button href="/admin/post-editor" variant="primary">+ Write Post</one-button>
+                </div>
+            </one-card>
+        </div>
+
+        <div class="lg:col-span-5">
+            <one-card title="Moderation Queue" badge="Pending" badge-variant="warning">
+                <div class="space-y-3 mt-2">
+                    @forelse(pendingComments as c)
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-bold text-slate-900">{{ c.author_name }}</span>
+                                <span class="text-slate-400">{{ c.created_at | time_ago }}</span>
+                            </div>
+                            <p class="text-xs text-slate-700 leading-relaxed">{{ c.body }}</p>
+                            <div class="flex items-center gap-2 pt-1">
+                                <form @update="comments" where="id = {{ c.id }}" fields="status" redirect="/admin" class="inline">
+                                    <input type="hidden" name="status" value="approved" />
+                                    <button type="submit" class="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer">Approve</button>
+                                </form>
+                                <button @delete="comments" where="id = {{ c.id }}" redirect="/admin" class="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-semibold cursor-pointer">Delete</button>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-sm text-slate-500 py-4">All caught up—no pending comments right now.</p>
+                    @endforelse
+                </div>
+            </one-card>
+        </div>
+    </div>
+@endsection

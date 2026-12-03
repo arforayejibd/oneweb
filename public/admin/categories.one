@@ -1,0 +1,29 @@
+@layout "admin"
+@protect role="admin,editor" redirect="/login"
+@fetch cats from categories order by id desc
+
+@section "title", "Categories — OneWeb Admin"
+@section "heading", "Manage Categories"
+
+@section "content"
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-4">
+            <one-card title="Add Category" badge="New" badge-variant="info">
+                <form @insert="categories" slug-from="name" redirect="/admin/categories" class="space-y-2 mt-2">
+                    <one-input name="name" label="Category Name" placeholder="e.g. Tutorials" required />
+                    <one-input name="slug" label="Slug (optional — auto-generated)" placeholder="Auto-generated if blank" />
+                    <one-textarea name="description" label="Description" rows="3" placeholder="Short topic description..." />
+                    <one-button type="submit" variant="primary" class="w-full">Create Category</one-button>
+                </form>
+            </one-card>
+        </div>
+
+        <div class="lg:col-span-8">
+            <one-card title="Existing Categories" badge="{{ cats.count }}">
+                <div class="mt-3">
+                    <one-table from="categories" columns="id,name,slug,description" edit-modal="true" edit-fields="name,slug,description" searchable="true" sortable="true" bulk="delete" delete="true" delete-confirm="Delete this category?" paginate="10" export="true" empty="No categories created yet." />
+                </div>
+            </one-card>
+        </div>
+    </div>
+@endsection

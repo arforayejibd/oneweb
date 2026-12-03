@@ -1,0 +1,136 @@
+@protect role="admin,editor,author" redirect="/login"
+@fetch _site_cfg from site_settings order by id asc first
+@fetch _pendingComments from comments where status = "pending"
+@fetch _allPostsCount from posts
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@yield "title", "Admin Console — OneWeb"</title>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased flex">
+    <!-- Fixed Left Sidebar -->
+    <one-sidebar id="ow-admin-sidebar">
+        <!-- Brand + Navigation -->
+        <div class="flex flex-col flex-1 overflow-y-auto">
+            <!-- Sidebar Header -->
+            <div class="h-16 px-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <a href="/admin" class="inline-flex items-center gap-2.5 group">
+                    <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/20">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M12 2L20.5 7v10L12 22l-8.5-5V7L12 2z" />
+                            <circle cx="12" cy="12" r="2.8" fill="currentColor" />
+                        </svg>
+                    </span>
+                    <div>
+                        <div class="font-extrabold text-sm tracking-tight text-slate-900 leading-none">
+                            {{ _site_cfg.site_name | default('OneWeb') }}
+                        </div>
+                        <div class="text-[10px] font-semibold text-blue-600 uppercase tracking-wider mt-0.5">Admin Console</div>
+                    </div>
+                </a>
+                <one-drawer-close />
+            </div>
+
+            <!-- Sidebar Menu Groups -->
+            <nav class="p-3.5 space-y-6 text-xs font-medium">
+                <!-- Content Group -->
+                <div class="space-y-1">
+                    <div class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Workspace</div>
+                    <one-nav-item href="/admin" icon="fa-solid fa-chart-pie" label="Overview" />
+                    <one-nav-item href="/admin/posts" icon="fa-regular fa-newspaper" label="Posts" badge="{{ _allPostsCount.count }}" />
+                    <one-nav-item href="/admin/post-editor" icon="fa-solid fa-pen-nib" label="Write Post" />
+                    <one-nav-item href="/admin/media" icon="fa-regular fa-images" label="Media Library" />
+                    @role("admin,editor")
+                        <one-nav-item href="/admin/categories" icon="fa-solid fa-tags" label="Categories" />
+                    @endrole
+                </div>
+
+                @role("admin,editor")
+                    <!-- Audience Group -->
+                    <div class="space-y-1">
+                        <div class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Community</div>
+                        <one-nav-item href="/admin/comments" icon="fa-regular fa-comments" label="Comments" badge="{{ _pendingComments.count }}" badge-variant="warning" />
+                        <one-nav-item href="/admin/subscribers" icon="fa-regular fa-envelope" label="Subscribers" />
+                    </div>
+                @endrole
+
+                @role("admin")
+                    <!-- System Group -->
+                    <div class="space-y-1">
+                        <div class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Administration</div>
+                        <one-nav-item href="/admin/users" icon="fa-solid fa-users" label="Users &amp; Roles" />
+                        <one-nav-item href="/admin/settings" icon="fa-solid fa-sliders" label="Settings" />
+                    </div>
+                @endrole
+            </nav>
+        </div>
+
+        <!-- Bottom Staff Profile Card -->
+        <div class="p-3.5 border-t border-slate-100 bg-slate-50/70">
+            <div class="flex items-center justify-between gap-2 px-2 py-1.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-user-shield text-[11px]"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-900 truncate">{{ auth.user.name | default('Staff') }}</div>
+                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{{ auth.user.role | default('author') }}</div>
+                    </div>
+                </div>
+                <form @logout redirect="/login" class="inline">
+                    <button type="submit" title="Sign Out" aria-label="Sign Out" class="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer">
+                        <i class="fa-solid fa-right-from-bracket text-xs"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </one-sidebar>
+
+    <!-- Right Main Workspace -->
+    <div class="flex-1 min-w-0 flex flex-col min-h-screen">
+        <!-- Clean Top Utility Bar -->
+        <one-topbar>
+            <div class="flex items-center gap-3 min-w-0">
+                <one-drawer-toggle target="ow-admin-sidebar" />
+                <div class="flex items-center gap-2 text-sm min-w-0">
+                    <span class="text-slate-400 font-medium hidden sm:inline">Admin</span>
+                    <span class="text-slate-300 hidden sm:inline">/</span>
+                    <h2 class="font-bold text-slate-900 truncate">@yield "heading", "Dashboard"</h2>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2.5 shrink-0">
+                <a href="/" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors">
+                    <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400"></i>
+                    <span class="hidden sm:inline">View Blog</span>
+                </a>
+                <a href="/admin/post-editor" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm shadow-blue-600/20 transition-colors">
+                    <i class="fa-solid fa-plus text-[10px]"></i>
+                    <span>New Post</span>
+                </a>
+            </div>
+        </one-topbar>
+
+        <!-- Dynamic Workspace Content -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6 transition-opacity duration-150">
+            @if(flash.success)
+                <one-alert type="success">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>{{ flash.success }}</span>
+                </one-alert>
+            @endif
+            @if(flash.error)
+                <one-alert type="danger">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <span>{{ flash.error }}</span>
+                </one-alert>
+            @endif
+
+            @yield "content"
+        </main>
+    </div>
+</body>
+</html>

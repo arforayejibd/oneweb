@@ -1,0 +1,40 @@
+@layout "admin"
+@protect role="admin,editor,author" redirect="/login"
+@fetch mediaItems from media order by id desc limit 48
+
+@section "title", "Media Library — OneWeb Admin"
+@section "heading", "Media Library"
+
+@section "content"
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-4">
+            <one-card title="Upload Media" badge="Upload" badge-variant="info">
+                <form @media_upload="media" enctype="multipart/form-data" redirect="/admin/media" class="space-y-4 mt-2">
+                    <one-input type="file" name="file" label="Choose Image (JPG, PNG, WebP, GIF)" accept=".jpg,.jpeg,.png,.webp,.gif" required />
+                    <one-button type="submit" variant="primary" class="w-full">Upload Image</one-button>
+                </form>
+            </one-card>
+        </div>
+
+        <div class="lg:col-span-8">
+            <one-card title="Uploaded Images" badge="{{ mediaItems.count }}" badge-variant="success">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-3">
+                    @forelse(mediaItems as m)
+                        <div class="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col justify-between">
+                            <img src="{{ m.url }}" alt="{{ m.title }}" class="w-full h-32 object-cover bg-white" />
+                            <div class="p-2.5 space-y-2">
+                                <div class="text-xs font-semibold text-slate-800 truncate">{{ m.title }}</div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <one-copy value="{{ m.url }}" label="Copy URL" copied-label="Copied!" />
+                                    <button @delete="media" where="id = {{ m.id }}" redirect="/admin/media" class="px-2 py-1 rounded bg-red-50 border border-red-200 text-[11px] font-semibold text-red-700 cursor-pointer">Delete</button>
+                                </div>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="col-span-full text-sm text-slate-500 py-6 text-center">No media uploaded yet. Upload an image using the form or inside the post editor.</p>
+                    @endforelse
+                </div>
+            </one-card>
+        </div>
+    </div>
+@endsection

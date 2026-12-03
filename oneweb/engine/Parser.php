@@ -116,6 +116,24 @@ class Parser {
                     ];
                     break;
 
+                case 'T_XML_START':
+                    $xmlChildren = $this->parseNodes('T_XML_END');
+                    if ($this->pos < $count && $this->tokens[$this->pos]['type'] === 'T_XML_END') {
+                        $this->pos++;
+                    }
+                    $nodes[] = [
+                        'type'     => 'XmlNode',
+                        'children' => $xmlChildren
+                    ];
+                    break;
+
+                case 'T_PUBLISH_DUE':
+                    $nodes[] = [
+                        'type'  => 'PublishDueNode',
+                        'table' => $token['table'] ?? 'posts'
+                    ];
+                    break;
+
                 case 'T_LAYOUT':
                     $nodes[] = [
                         'type' => 'LayoutNode',
@@ -195,18 +213,22 @@ class Parser {
 
                 case 'T_FETCH':
                     $nodes[] = [
-                        'type'     => 'QueryNode',
-                        'variable' => $token['variable'] ?? $token['table'],
-                        'table'    => $token['table'],
-                        'select'   => $token['select'] ?? null,
-                        'joins'    => $token['joins'] ?? [],
-                        'where'    => $token['where'] ?? null,
-                        'groupBy'  => $token['groupBy'] ?? null,
-                        'orderBy'  => $token['orderBy'] ?? null,
-                        'limit'    => $token['limit'] ?? null,
-                        'paginate' => $token['paginate'] ?? null,
-                        'first'    => $token['first'] ?? false,
-                        'children' => []
+                        'type'       => 'QueryNode',
+                        'variable'   => $token['variable'] ?? $token['table'],
+                        'table'      => $token['table'],
+                        'select'     => $token['select'] ?? null,
+                        'joins'      => $token['joins'] ?? [],
+                        'where'      => $token['where'] ?? null,
+                        'matches'    => $token['matches'] ?? [],
+                        'searchExpr' => $token['searchExpr'] ?? null,
+                        'searchCols' => $token['searchCols'] ?? [],
+                        'byExpr'     => $token['byExpr'] ?? null,
+                        'groupBy'    => $token['groupBy'] ?? null,
+                        'orderBy'    => $token['orderBy'] ?? null,
+                        'limit'      => $token['limit'] ?? null,
+                        'paginate'   => $token['paginate'] ?? null,
+                        'first'      => $token['first'] ?? false,
+                        'children'   => []
                     ];
                     break;
 
@@ -216,18 +238,22 @@ class Parser {
                         $this->pos++;
                     }
                     $nodes[] = [
-                        'type'     => 'QueryNode',
-                        'variable' => $token['variable'] ?? $token['table'],
-                        'table'    => $token['table'],
-                        'select'   => $token['select'] ?? null,
-                        'joins'    => $token['joins'] ?? [],
-                        'where'    => $token['where'] ?? null,
-                        'groupBy'  => $token['groupBy'] ?? null,
-                        'orderBy'  => $token['orderBy'] ?? null,
-                        'limit'    => $token['limit'] ?? null,
-                        'paginate' => $token['paginate'] ?? null,
-                        'first'    => $token['first'] ?? false,
-                        'children' => $children
+                        'type'       => 'QueryNode',
+                        'variable'   => $token['variable'] ?? $token['table'],
+                        'table'      => $token['table'],
+                        'select'     => $token['select'] ?? null,
+                        'joins'      => $token['joins'] ?? [],
+                        'where'      => $token['where'] ?? null,
+                        'matches'    => $token['matches'] ?? [],
+                        'searchExpr' => $token['searchExpr'] ?? null,
+                        'searchCols' => $token['searchCols'] ?? [],
+                        'byExpr'     => $token['byExpr'] ?? null,
+                        'groupBy'    => $token['groupBy'] ?? null,
+                        'orderBy'    => $token['orderBy'] ?? null,
+                        'limit'      => $token['limit'] ?? null,
+                        'paginate'   => $token['paginate'] ?? null,
+                        'first'      => $token['first'] ?? false,
+                        'children'   => $children
                     ];
                     break;
 
@@ -336,10 +362,27 @@ class Parser {
                 case 'T_FORM_INSERT':
                 case 'T_FORM_REGISTER':
                 case 'T_FORM_UPDATE':
+                case 'T_FORM_UPSERT':
                 case 'T_FORM_DELETE':
                 case 'T_FORM_LOGIN':
                 case 'T_FORM_LOGOUT':
+                case 'T_FORM_FORGOT_PASSWORD':
+                case 'T_FORM_RESET_PASSWORD':
                 case 'T_FORM_PAY':
+                case 'T_FORM_CART_ADD':
+                case 'T_FORM_CART_UPDATE':
+                case 'T_FORM_CART_REMOVE':
+                case 'T_FORM_CART_CLEAR':
+                case 'T_FORM_CART_COUPON':
+                case 'T_FORM_CHECKOUT':
+                case 'T_FORM_WISHLIST_TOGGLE':
+                case 'T_FORM_BOOKMARK_TOGGLE':
+                case 'T_FORM_REACT':
+                case 'T_FORM_SUBSCRIBE':
+                case 'T_FORM_COMMENT':
+                case 'T_FORM_BULK':
+                case 'T_FORM_EXPORT_CSV':
+                case 'T_FORM_MEDIA_UPLOAD':
                     $actionType = strtolower(str_replace('T_FORM_', '', $type));
                     $tagName = $token['tagName'] ?? 'form';
                     $children = [];
@@ -366,6 +409,7 @@ class Parser {
                         'gateway'     => $token['gateway'] ?? null,
                         'amount'      => $token['amount'] ?? null,
                         'currency'    => $token['currency'] ?? null,
+                        'slugFrom'    => $token['slugFrom'] ?? null,
                         'ajax'        => $token['ajax'] ?? false,
                         'extra'       => $token['extra'] ?? '',
                         'children'    => $children

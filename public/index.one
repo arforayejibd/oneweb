@@ -1,280 +1,39 @@
-@include "header"
+@layout "main"
 
-<one-container max-width="7xl">
-    <!-- Hero Section -->
-    <div class="py-16 sm:py-24 text-center">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold mb-6 shadow-sm">
-            <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
-            HTML-First Web Framework &amp; Language Engine
-        </div>
+@fetch cats from categories order by name asc
+@fetch cfg from site_settings order by id asc first
 
-        <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight text-gray-900 max-w-4xl mx-auto leading-tight mb-6">
-            Build Dynamic Database Apps <br class="hidden sm:inline">
-            <span class="text-blue-600">Directly Inside Pure HTML</span>
+@section "title", "{{ cfg.site_name | default('OneWeb Journal') }}"
+
+@section "content"
+<one-seo title="{{ cfg.site_name | default('OneWeb Journal') }}" description="{{ cfg.tagline | default('Thoughts on engineering, design, science, and modern digital publishing.') }}" type="website" />
+
+<one-container max-width="6xl" class="py-10 space-y-10">
+    <!-- Minimal Editorial Hero -->
+    <section class="text-center max-w-2xl mx-auto space-y-4">
+        <one-badge variant="info" class="px-3.5 py-1">Independent Publication</one-badge>
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight text-neutral-950 leading-tight">
+            {{ cfg.site_name | default('OneWeb Journal') }}
         </h1>
-
-        <p class="text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto mb-10 leading-relaxed">
-            Query databases, process form submissions, upload media, and calculate figures using simple, declarative HTML directives—with zero backend boilerplate code.
+        <p class="text-neutral-600 text-sm sm:text-base leading-relaxed">
+            {{ cfg.tagline | default('Thoughts on engineering, design, science, and modern digital publishing.') }}
         </p>
 
-        <div class="flex flex-wrap items-center justify-center gap-3">
-            <one-button href="/docs#quickstart" variant="primary">
-                <i class="fa-solid fa-rocket mr-1.5"></i> Get Started
-            </one-button>
-            <one-button href="/docs" variant="outline">
-                <i class="fa-solid fa-book-open mr-1.5"></i> Documentation
-            </one-button>
-            <one-button href="#demo" variant="secondary">
-                <i class="fa-solid fa-play mr-1.5"></i> Live Demo
-            </one-button>
+        <!-- Search & Category Filter Bar -->
+        <div class="pt-3 max-w-md mx-auto">
+            <one-input name="q" live-target="#blog-feed" placeholder="Search headlines..." class="rounded-full shadow-xs" />
         </div>
 
-        <!-- Performance & Architecture Metrics -->
-        <div class="mt-14 grid grid-cols-2 sm:grid-cols-4 gap-4 max-w-4xl mx-auto p-4 rounded-2xl bg-gray-50 border border-gray-200">
-            <div class="text-center p-2">
-                <div class="text-2xl font-bold text-gray-900">HTML-First</div>
-                <div class="text-xs text-gray-500 mt-1">Declarative Syntax</div>
+        @if(cats.count > 0)
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <one-nav-item href="/" label="All Stories" variant="pill" param="category" />
+                @foreach(cats as c)
+                    <one-nav-item href="/?category={{ c.name }}" label="{{ c.name }}" variant="pill" />
+                @endforeach
             </div>
-            <div class="text-center p-2 border-l border-gray-200">
-                <div class="text-2xl font-bold text-blue-600">Auto-Schema</div>
-                <div class="text-xs text-gray-500 mt-1">Zero Database Setup</div>
-            </div>
-            <div class="text-center p-2 border-l border-gray-200">
-                <div class="text-2xl font-bold text-emerald-600">1.2ms</div>
-                <div class="text-xs text-gray-500 mt-1">AST Render Speed</div>
-            </div>
-            <div class="text-center p-2 border-l border-gray-200">
-                <div class="text-2xl font-bold text-purple-600">Zero</div>
-                <div class="text-xs text-gray-500 mt-1">Backend Boilerplate</div>
-            </div>
-        </div>
-    </div>
+        @endif
+    </section>
 
-    <!-- Core Features Grid -->
-    <div id="features" class="py-16 border-t border-gray-200">
-        <div class="text-center max-w-2xl mx-auto mb-12">
-            <one-badge variant="info">Engine Capabilities</one-badge>
-            <div class="mt-3 mb-2">
-                <one-heading level="2">Everything You Need for Dynamic Websites</one-heading>
-            </div>
-            <p class="text-gray-600 text-sm">Designed from the ground up for maximum simplicity and creative freedom</p>
-        </div>
-
-        <one-grid cols="3" gap="6">
-            <one-card title="Auto-Schema Database" badge="Zero Config" badge-variant="success">
-                Submit any form and OneWeb will automatically create database tables and columns on the fly. No manual migrations or SQL setup required.
-            </one-card>
-
-            <one-card title="Declarative Queries" badge="Data Layer" badge-variant="info">
-                Fetch records using human-readable directives like <code>@query</code> and loop through them with <code>@foreach</code> directly in HTML.
-            </one-card>
-
-            <one-card title="Zero-Code Form Actions" badge="Forms" badge-variant="purple">
-                Add <code>@insert</code>, <code>@update</code>, or <code>@delete</code> attributes directly to standard HTML form tags with built-in CSRF protection.
-            </one-card>
-
-            <one-card title="Data Formatting Filters" badge="Filters" badge-variant="warning">
-                Easily format currency, numbers, and dates using pipe syntax like <code>&#123;&#123; amount | money &#125;&#125;</code> for clean, readable output.
-            </one-card>
-
-            <one-card title="Instant Media Uploads" badge="Media" badge-variant="success">
-                Add file inputs with standard multipart forms. OneWeb validates, safely stores uploads, and writes file paths to your database automatically.
-            </one-card>
-
-            <one-card title="Complete Color Freedom" badge="Design" badge-variant="danger">
-                Neutral, clean light styling by default. Apply any custom styling or colors directly to components without restrictive theme barriers.
-            </one-card>
-        </one-grid>
-    </div>
-
-    <!-- Code Showcase Comparison -->
-    <div class="py-16 border-t border-gray-200">
-        <div class="text-center max-w-2xl mx-auto mb-10">
-            <one-badge variant="purple">Simplicity in Action</one-badge>
-            <div class="mt-3 mb-2">
-                <one-heading level="2">Readable, Intuitive Code</one-heading>
-            </div>
-            <p class="text-gray-600 text-sm">Compare traditional multi-file backend workflows with OneWeb's single-file clarity</p>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-                <div class="flex items-center justify-between pb-3 mb-4 border-b border-gray-100">
-                    <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Traditional Multi-File Backend</span>
-                    <span class="text-xs font-mono text-red-600 bg-red-50 px-2.5 py-0.5 rounded-full font-semibold">5+ Files Required</span>
-                </div>
-                <div class="bg-gray-50 rounded-lg p-4 font-mono text-xs text-gray-700 leading-relaxed border border-gray-200 space-y-2">
-                    <div><span class="text-gray-400">1.</span> database/migrations/create_products_table.php</div>
-                    <div><span class="text-gray-400">2.</span> app/Models/Product.php</div>
-                    <div><span class="text-gray-400">3.</span> app/Http/Controllers/ProductController.php</div>
-                    <div><span class="text-gray-400">4.</span> routes/web.php</div>
-                    <div><span class="text-gray-400">5.</span> resources/views/products.php</div>
-                    <div class="pt-2 text-gray-400 italic">Complex dependencies, routing, and controller boilerplate.</div>
-                </div>
-            </div>
-
-            <div class="rounded-xl border border-blue-200 bg-blue-50/40 p-6 shadow-sm">
-                <div class="flex items-center justify-between pb-3 mb-4 border-b border-blue-100">
-                    <span class="text-xs font-bold uppercase tracking-wider text-blue-700">OneWeb Approach</span>
-                    <span class="text-xs font-mono text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full font-semibold">1 Single .one File</span>
-                </div>
-                <div class="bg-white rounded-lg p-4 font-mono text-xs text-gray-800 leading-relaxed border border-gray-200">
-                    <span class="text-purple-600 font-bold">&#60;form</span> <span class="text-blue-600">&#64;insert=</span><span class="text-emerald-600">"products"</span> <span class="text-purple-600 font-bold">&#62;</span><br>
-                    &nbsp;&nbsp;&#60;input name="title" required /&#62;<br>
-                    &nbsp;&nbsp;&#60;input name="price" type="number" required /&#62;<br>
-                    &nbsp;&nbsp;&#60;button type="submit"&#62;Save&#60;/button&#62;<br>
-                    <span class="text-purple-600 font-bold">&#60;/form&#62;</span><br><br>
-                    <span class="text-blue-600 font-bold">&#60;one-table</span> <span class="text-gray-600">from=</span><span class="text-emerald-600">"products"</span> <span class="text-blue-600 font-bold">/&#62;</span>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Live Interactive Demo Section -->
-    <div id="demo" class="py-16 border-t border-gray-200">
-        <div class="max-w-3xl mb-8">
-            <one-badge variant="success">Interactive Demonstration</one-badge>
-            <div class="mt-3 mb-2">
-                <one-heading level="2">Live Dynamic Ledger Demo</one-heading>
-            </div>
-            <p class="text-gray-600 text-sm">
-                Experience OneWeb's auto-schema database, form interception, and real-time data formatting live in action. Submit a record below to see it save and render instantly:
-            </p>
-        </div>
-
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <!-- Form Card -->
-            <div class="lg:col-span-1">
-                <div class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-                    <h3 class="text-base font-bold text-gray-900 mb-1">Add Record</h3>
-                    <p class="text-xs text-gray-500 mb-4">Auto-creates the 'transactions' table on first submission.</p>
-
-                    <form @insert="transactions" redirect="/#demo">
-                        <one-input name="description" label="Description" placeholder="e.g. Server Hosting" required />
-                        <one-input name="amount" type="number" step="0.01" label="Amount" placeholder="e.g. 200.00" required />
-                        
-                        <div class="mt-2">
-                            <one-button type="submit" variant="primary" class="w-full">
-                                <i class="fa-solid fa-plus mr-1"></i> Save to Database
-                            </one-button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <!-- Live Table Card -->
-            <div class="lg:col-span-2 space-y-4">
-                @query transactions from transactions order by id desc limit 20
-                @endquery
-
-                <div class="flex items-center justify-between">
-                    <div>
-                        <h3 class="text-base font-bold text-gray-900">Database Records</h3>
-                        <p class="text-xs text-gray-500">Live feed from oneweb.sqlite</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                            Total: {{ transactions.count }} Entries
-                        </span>
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">
-                            Sum: {{ transactions.sum('amount') | money }}
-                        </span>
-                    </div>
-                </div>
-
-                @if transactions
-                    <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-                        <table class="min-w-full divide-y divide-gray-200 text-sm">
-                            <thead class="bg-gray-50 text-gray-700 font-semibold text-xs uppercase tracking-wider">
-                                <tr>
-                                    <th class="px-4 py-3 text-left">Description</th>
-                                    <th class="px-4 py-3 text-right">Amount</th>
-                                    <th class="px-4 py-3 text-right">Created</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100 text-gray-800">
-                                @foreach transactions as row
-                                    <tr class="hover:bg-gray-50/80 transition-colors">
-                                        <td class="px-4 py-3 font-medium text-gray-900">{{ row.description }}</td>
-                                        <td class="px-4 py-3 text-right font-mono font-semibold text-emerald-600">
-                                            {{ row.amount | money }}
-                                        </td>
-                                        <td class="px-4 py-3 text-right text-xs text-gray-400">
-                                            {{ row.created_at | date }}
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @else
-                    <!-- Default initial display showing example numbers -->
-                    <div class="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
-                        <table class="min-w-full divide-y divide-gray-200 text-sm">
-                            <thead class="bg-gray-50 text-gray-700 font-semibold text-xs uppercase tracking-wider">
-                                <tr>
-                                    <th class="px-4 py-3 text-left">Description</th>
-                                    <th class="px-4 py-3 text-right">Amount</th>
-                                    <th class="px-4 py-3 text-right">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-gray-100 text-gray-800">
-                                <tr>
-                                    <td class="px-4 py-3 font-medium text-gray-900">Domain &amp; DNS Subscription</td>
-                                    <td class="px-4 py-3 text-right font-mono font-semibold text-gray-900">{{ 200 | money }}</td>
-                                    <td class="px-4 py-3 text-right text-xs text-emerald-600 font-medium">Sample</td>
-                                </tr>
-                                <tr>
-                                    <td class="px-4 py-3 font-medium text-gray-900">Fullstack Web App Milestone</td>
-                                    <td class="px-4 py-3 text-right font-mono font-semibold text-gray-900">{{ 39891 | money }}</td>
-                                    <td class="px-4 py-3 text-right text-xs text-emerald-600 font-medium">Sample</td>
-                                </tr>
-                                <tr>
-                                    <td class="px-4 py-3 font-medium text-gray-900">Angel Investment Funding</td>
-                                    <td class="px-4 py-3 text-right font-mono font-semibold text-gray-900">{{ 2000000 | money }}</td>
-                                    <td class="px-4 py-3 text-right text-xs text-emerald-600 font-medium">Sample</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <div class="p-3 bg-gray-50 border-t border-gray-100 text-center text-xs text-gray-500">
-                            Use the form on the left to add your first real live database entry!
-                        </div>
-                    </div>
-                @endif
-            </div>
-        </div>
-    </div>
-
-    <!-- Quickstart Installation Section -->
-    <div id="quickstart" class="py-16 border-t border-gray-200">
-        <div class="rounded-2xl border border-gray-200 bg-gray-50 p-8 sm:p-12 text-center max-w-4xl mx-auto">
-            <one-badge variant="info">Fast Setup</one-badge>
-            <div class="mt-3 mb-3">
-                <one-heading level="2">Get Started in Under 60 Seconds</one-heading>
-            </div>
-            <p class="text-gray-600 text-sm max-w-xl mx-auto mb-8">
-                Create a new project using Composer, start the development server, and begin creating pages immediately:
-            </p>
-
-            <div class="bg-gray-900 text-left text-gray-200 rounded-xl p-5 font-mono text-xs sm:text-sm max-w-2xl mx-auto shadow-inner space-y-2 border border-gray-800">
-                <div class="text-gray-400"># 1. Create a new OneWeb project</div>
-                <div class="text-emerald-400">composer create-project arforayejibd/oneweb my-site</div>
-                <div class="text-gray-400 pt-2"># 2. Navigate to your project directory</div>
-                <div class="text-emerald-400">cd my-site</div>
-                <div class="text-gray-400 pt-2"># 3. Start the local development server</div>
-                <div class="text-emerald-400">composer start</div>
-            </div>
-
-            <div class="mt-8 flex justify-center gap-3">
-                <one-button href="/docs" variant="primary">
-                    <i class="fa-solid fa-book mr-1.5"></i> Read Documentation
-                </one-button>
-                <one-button href="https://github.com/arforayejibd/oneweb" target="_blank" variant="outline">
-                    <i class="fa-brands fa-github mr-1.5"></i> View on GitHub
-                </one-button>
-            </div>
-        </div>
-    </div>
+    <one-blog-feed table="posts" per-page="6" cols="2" hero="true" />
 </one-container>
-
-@include "footer"
+@endsection

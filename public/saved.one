@@ -1,0 +1,41 @@
+@layout "main"
+@section "title", "Reading List — OneWeb Journal"
+
+@section "content"
+<one-container max-width="5xl" class="py-10 space-y-8">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 pb-5">
+        <div>
+            <one-badge variant="info">Reading List</one-badge>
+            <one-heading level="1" class="mt-2">Saved Articles ({{ bookmarks.count }})</one-heading>
+            <p class="text-sm text-neutral-600 mt-1">
+                Bookmarked posts kept ready in your personal reading list.
+            </p>
+        </div>
+        <one-button href="/" variant="primary">Browse Articles</one-button>
+    </div>
+
+    @if(bookmarks.count > 0)
+        <div class="space-y-4">
+            @foreach(bookmarks.items as item)
+                <one-post
+                    layout="horizontal"
+                    id="{{ item.id }}"
+                    table="{{ item.table }}"
+                    title="{{ item.title }}"
+                    excerpt="{{ item.excerpt }}"
+                    category="{{ item.category }}"
+                    author="{{ item.author }}"
+                    date="{{ item.date }}"
+                    image="{{ item.image }}"
+                    slug="{{ item.slug | default(item.id) }}"
+                    href="{{ item.href }}"
+                />
+            @endforeach
+        </div>
+    @else
+        <one-card class="text-center py-10">
+            <p class="text-sm text-neutral-500">Your reading list is empty. Bookmark any post to save it here.</p>
+        </one-card>
+    @endif
+</one-container>
+@endsection

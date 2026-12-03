@@ -7,9 +7,9 @@
     driver   = "mysql"
     host     = "127.0.0.1"
     port     = 3306
-    dbname   = "oneweb_db"
+    dbname   = "oneweb_blog"
     username = "root"
-    password = ""
+    password = "258456"
     charset  = "utf8mb4"
 @enddb
 
@@ -22,6 +22,7 @@
     debug    = true
     url      = "http://oneweb.test"
     timezone = "Asia/Dhaka"
+    auto_publish = "posts"
 @endapp
 
 # ------------------------------------------------------------------

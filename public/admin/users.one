@@ -1,0 +1,43 @@
+@layout "admin"
+@protect role="admin" redirect="/login"
+@fetch allUsers from users order by id desc
+
+@section "title", "Users & Roles — OneWeb Admin"
+@section "heading", "Users & Permissions"
+
+@section "content"
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-4">
+            <one-card title="Add Team Member" badge="Users" badge-variant="info">
+                <form @insert="users" redirect="/admin/users" class="space-y-3 mt-2">
+                    <one-input name="name" label="Full Name" placeholder="e.g. Tariq Hasan" required />
+                    <one-input name="email" type="email" label="Email" placeholder="writer@oneweb.test" unique required />
+                    <one-input name="password" type="password" label="Password" placeholder="Minimum 6 characters" minlength="6" required />
+                    <one-select name="role" label="Role" options="author:Author,editor:Editor,admin:Admin,reader:Reader" value="author" required />
+                    <one-textarea name="bio" label="Short Bio" rows="2" placeholder="Role & beat..." />
+                    <one-button type="submit" variant="primary" class="w-full">Create User</one-button>
+                </form>
+            </one-card>
+        </div>
+
+        <div class="lg:col-span-8">
+            <one-card title="Registered Users &amp; Roles" badge="{{ allUsers.count }}">
+                <div class="mt-3">
+                    <one-table
+                        from="users"
+                        columns="id,name,email,role"
+                        inline-select="role:admin:Admin|editor:Editor|author:Author|reader:Reader"
+                        searchable="true"
+                        search-in="name,email,role"
+                        sortable="true"
+                        no-delete-self="true"
+                        delete="true"
+                        delete-confirm="Remove this user?"
+                        paginate="10"
+                        empty="No users found."
+                    />
+                </div>
+            </one-card>
+        </div>
+    </div>
+@endsection

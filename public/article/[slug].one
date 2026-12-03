@@ -1,0 +1,47 @@
+@layout "main"
+
+@fetch post from posts by={{ params.slug }}
+
+@section "title", "{{ post.title | default('Article') }} — OneWeb Journal"
+
+@section "content"
+<one-container max-width="6xl" class="py-10 space-y-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <one-button href="/" variant="outline">
+            <i class="fa-solid fa-arrow-left text-xs"></i> All Articles
+        </one-button>
+        @role("admin")
+            @if(post)
+                <one-button href="/admin/post-editor?id={{ post.id }}" variant="secondary">
+                    <i class="fa-solid fa-pen-to-square text-xs"></i> Edit Article
+                </one-button>
+            @endif
+        @endrole
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div class="lg:col-span-8 space-y-8">
+            @if(post)
+                <one-article table="posts" id="{{ post.id }}" track-views="true" />
+                <one-author-box
+                    name="{{ post.author | default('Editorial Team') }}"
+                    role="{{ post.author_role | default('Staff Writer') }}"
+                    bio="Contributing articles on architecture, product craft, and modern publishing."
+                />
+                <one-comments post-id="post-{{ post.id }}" table="comments" moderate="true" />
+            @else
+                <one-card class="text-center py-12">
+                    <one-heading level="2">Article Not Found</one-heading>
+                    <p class="text-sm text-neutral-500 mb-6">This article may have been moved or unpublished.</p>
+                    <one-button href="/" variant="primary">Return to Homepage</one-button>
+                </one-card>
+            @endif
+        </div>
+
+        <aside class="lg:col-span-4 space-y-6">
+            <one-trending table="posts" where='status = "published"' limit="5" title="Most Read" />
+            <one-newsletter table="subscribers" title="Subscribe" />
+        </aside>
+    </div>
+</one-container>
+@endsection

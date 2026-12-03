@@ -1,0 +1,23 @@
+@layout "admin"
+@protect role="admin,editor" redirect="/login"
+
+@section "title", "Subscribers — OneWeb Admin"
+@section "heading", "Newsletter Subscribers"
+
+@section "content"
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="lg:col-span-4">
+            <one-card title="Add Subscriber" badge="Audience" badge-variant="info">
+                <form @subscribe="subscribers" redirect="/admin/subscribers" class="space-y-3 mt-2">
+                    <one-input name="name" label="Name (optional)" placeholder="Reader name" />
+                    <one-input name="email" type="email" label="Email Address" placeholder="reader@example.com" required />
+                    <one-button type="submit" variant="primary" class="w-full">Add Subscriber</one-button>
+                </form>
+            </one-card>
+        </div>
+
+        <div class="lg:col-span-8">
+            <one-table from="subscribers" columns="id,email,name,status,created_at" toggle="status:active|unsubscribed" bulk="status:active,status:unsubscribed,delete" delete="true" paginate="15" export="true" />
+        </div>
+    </div>
+@endsection

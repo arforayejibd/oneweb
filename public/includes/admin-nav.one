@@ -1,0 +1,38 @@
+@protect role="admin,editor,author" redirect="/login"
+
+@fetch _pendingComments from comments where status = "pending"
+
+<div class="bg-white border-b border-neutral-200/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <span class="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xs shadow-sm">
+                <i class="fa-solid fa-gauge-high"></i>
+            </span>
+            <div>
+                <h1 class="text-base font-extrabold text-neutral-900 leading-none">Admin Console</h1>
+                <p class="text-[11px] text-neutral-500 mt-0.5">{{ auth.user.name | default('Staff') }} ({{ auth.user.role | default('author') }})</p>
+            </div>
+        </div>
+
+        <nav class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+            <a href="/admin" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Overview</a>
+            <a href="/admin/posts" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Posts</a>
+            <a href="/admin/post-editor" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors">+ New Post</a>
+            <a href="/admin/media" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Media</a>
+            @role("admin,editor")
+                <a href="/admin/categories" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Categories</a>
+                <a href="/admin/comments" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors inline-flex items-center gap-1.5">
+                    <span>Comments</span>
+                    @if(_pendingComments.count > 0)
+                        <span class="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">{{ _pendingComments.count }}</span>
+                    @endif
+                </a>
+                <a href="/admin/subscribers" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Subscribers</a>
+            @endrole
+            @role("admin")
+                <a href="/admin/users" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Users</a>
+                <a href="/admin/settings" class="px-3 py-1.5 rounded-lg text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">Settings</a>
+            @endrole
+        </nav>
+    </div>
+</div>

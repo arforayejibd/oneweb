@@ -1,0 +1,19 @@
+@layout "admin"
+@protect role="admin" redirect="/login"
+@fetch cfg from site_settings order by id asc first
+
+@section "title", "Site Settings — OneWeb Admin"
+@section "heading", "Publication Settings"
+
+@section "content"
+    <div class="max-w-3xl">
+        <one-card title="Blog &amp; Site Settings" badge="Configuration" badge-variant="info">
+            <form @upsert="site_settings" where="id = {{ cfg.id }}" redirect="/admin/settings" class="space-y-4 mt-2">
+                <one-input name="site_name" label="Publication Name" value="{{ cfg.site_name | default('OneWeb Journal') }}" required />
+                <one-textarea name="tagline" label="Homepage Tagline" rows="2" value="{{ cfg.tagline | default('Thoughts on engineering, design, and independent publishing.') }}" />
+                <one-input name="footer_text" label="Footer Copyright / Line" value="{{ cfg.footer_text | default('OneWeb Publishing Engine & MySQL') }}" />
+                <one-button type="submit" variant="primary">Save Settings</one-button>
+            </form>
+        </one-card>
+    </div>
+@endsection

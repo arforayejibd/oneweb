@@ -1,0 +1,46 @@
+@layout "admin"
+@protect role="admin,editor,author" redirect="/login"
+@if(request.id)
+    @fetch editing from posts where id = {{ request.id }} first
+@endif
+
+@section "title", "Post Editor — OneWeb Admin"
+@section "heading", "Post Composer & Editor"
+
+@section "content"
+    <div class="flex items-center justify-between">
+        <p class="text-xs text-slate-500">Compose rich content, upload cover or inline images, schedule publication, or auto-generate slugs.</p>
+        <one-button href="/admin/posts" variant="outline">&larr; Back to Posts</one-button>
+    </div>
+
+    <one-card>
+        <form @upsert="posts" where="id = {{ editing.id }}" allow="role:admin,editor|owner:user_id" owner="user_id" slug-from="title" validate="title|required|min:3;content|required" redirect="/admin/posts" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <one-input name="title" label="Headline" value="{{ editing.title }}" placeholder="e.g. Clean Architecture in Pure HTML" required minlength="3" />
+                <one-input name="slug" label="URL Slug (leave blank to auto-generate)" value="{{ editing.slug }}" placeholder="Auto-generated if left blank" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                <one-select name="category" label="Category" from="categories" option-value="name" option-label="name" value="{{ editing.category | default('Technology') }}" />
+                <one-select name="status" label="Visibility" options="published:Published,draft:Draft,scheduled:Scheduled" value="{{ editing.status | default('published') }}" />
+                <one-input type="datetime-local" name="published_at" label="Publish Schedule" value="{{ editing.published_at }}" />
+                <one-select name="is_featured" label="Featured Lead?" options="0:Standard,1:Featured Lead" value="{{ editing.is_featured | default('0') }}" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <one-input name="author" label="Author Name" value="{{ editing.author | default(auth.user.name) }}" required />
+                <one-input name="author_role" label="Author Role" value="{{ editing.author_role | default('Staff Writer') }}" />
+            </div>
+
+            <one-input name="excerpt" label="Short Summary" value="{{ editing.excerpt }}" placeholder="Brief summary shown in cards and search..." />
+            <one-input name="tags" label="Tags (comma separated)" value="{{ editing.tags }}" placeholder="Technology,Design,UX" />
+            <one-image-picker name="image" label="Cover Image (optional)" value="{{ editing.image }}" />
+            <one-editor name="content" label="Article Content" value="{{ editing.content }}" placeholder="Write formatted headings, quotes, lists, images, and code blocks..." />
+
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <one-button href="/admin/posts" variant="outline">Cancel</one-button>
+                <one-button type="submit" variant="primary">@if(editing) Save Changes @else Publish Article @endif</one-button>
+            </div>
+        </form>
+    </one-card>
+@endsection

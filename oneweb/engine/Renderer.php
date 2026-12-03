@@ -30,6 +30,7 @@ class Renderer {
             }
             if ($layoutFile !== null) {
                 $html = $this->renderWithLayout($nodes, $layoutFile, $context);
+                $html = $this->applyAutoFormInference($html);
                 $this->cleanupFlashAfterRender($context);
                 return $html;
             }
@@ -38,6 +39,7 @@ class Renderer {
         $html = $this->renderNodeList($nodes, $context);
 
         if ($isRoot) {
+            $html = $this->applyAutoFormInference($html);
             $this->cleanupFlashAfterRender($context);
         }
 
@@ -45,6 +47,7 @@ class Renderer {
     }
 
     private function bootstrapContext(array &$context): void {
+        unset($GLOBALS['_oneweb_seo']);
         if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
             @session_start();
         }
@@ -101,6 +104,22 @@ class Renderer {
                 'env'  => $cfg['env'] ?? 'development',
             ];
         }
+
+        if (!isset($context['cart'])) {
+            $context['cart'] = Cart::summary();
+        }
+
+        if (!isset($context['wishlist'])) {
+            $context['wishlist'] = Cart::wishlistSummary();
+        }
+
+        if (!isset($context['bookmarks'])) {
+            $context['bookmarks'] = Editorial::bookmarkSummary();
+        }
+
+        if (!isset($context['reacted'])) {
+            $context['reacted'] = $_SESSION['_oneweb_reacted'] ?? [];
+        }
     }
 
     private function cleanupFlashAfterRender(array &$context): void {
@@ -141,7 +160,12 @@ class Renderer {
         $layoutAst = Parser::parse($layoutTokens);
 
         $context['_sections'] = $sections;
-        return $this->renderNodeList($layoutAst, $context);
+        $renderedLayout = $this->renderNodeList($layoutAst, $context);
+        $cleanLayout = htmlspecialchars(trim((string)preg_replace('/\.one$/i', '', basename($layoutFile))), ENT_QUOTES, 'UTF-8');
+        if ($cleanLayout !== '' && stripos($renderedLayout, 'data-oneweb-layout=') === false) {
+            $renderedLayout = preg_replace('/<body(\s|>)/i', '<body data-oneweb-layout="' . $cleanLayout . '"$1', $renderedLayout, 1) ?? $renderedLayout;
+        }
+        return $renderedLayout;
     }
 
     private function renderNodeList(array $nodes, array &$context): string {
@@ -242,6 +266,18 @@ class Renderer {
                     }
                     return json_encode($val, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 
+                case 'XmlNode':
+                    $xmlOut = !empty($node['children']) ? $this->renderNodeList($node['children'], $context) : '';
+                    $this->isJsonResponse = true;
+                    if (!headers_sent()) {
+                        header('Content-Type: application/xml; charset=utf-8');
+                    }
+                    return trim($xmlOut);
+
+                case 'PublishDueNode':
+                    Editorial::publishDue((string)($node['table'] ?? 'posts'));
+                    break;
+
                 case 'SectionNode':
                     // When encountered outside @layout context
                     if (empty($node['inline']) && !empty($node['children'])) {
@@ -255,7 +291,7 @@ class Renderer {
                     if (array_key_exists($secName, $sections)) {
                         $html .= $sections[$secName];
                     } else {
-                        $html .= $node['default'] ?? '';
+                        $html .= $this->evaluateStringWithContext((string)($node['default'] ?? ''), $context);
                     }
                     break;
 
@@ -292,12 +328,59 @@ class Renderer {
                 case 'QueryNode':
                     $variable = $node['variable'] ?? $node['table'];
                     $table = $node['table'];
-                    $whereSql = null;
+                    $whereParts = [];
                     $whereParams = [];
 
                     if (!empty($node['where'])) {
-                        $whereSql = $this->buildSafeWhereFromTemplate($node['where'], $context, $whereParams);
+                        $whereParts[] = '( ' . $this->buildSafeWhereFromTemplate($node['where'], $context, $whereParams) . ' )';
                     }
+
+                    if (!empty($node['matches']) && is_array($node['matches'])) {
+                        foreach ($node['matches'] as $mIdx => $matchSpec) {
+                            $col = preg_replace('/[^a-zA-Z0-9_.]/', '', (string)($matchSpec['col'] ?? ''));
+                            $rawExpr = (string)($matchSpec['expr'] ?? '');
+                            if ($col === '' || $rawExpr === '') continue;
+                            $mVal = $this->evalDynamicExprOrLiteral($rawExpr, $context);
+                            if ($mVal !== null && trim((string)$mVal) !== '') {
+                                $pKey = ':qm' . $mIdx;
+                                $whereParts[] = "{$col} = {$pKey}";
+                                $whereParams[$pKey] = $mVal;
+                            }
+                        }
+                    }
+
+                    if (!empty($node['searchExpr']) && !empty($node['searchCols'])) {
+                        $sVal = trim((string)($this->evalDynamicExprOrLiteral((string)$node['searchExpr'], $context) ?? ''));
+                        if ($sVal !== '') {
+                            $orBranches = [];
+                            foreach ($node['searchCols'] as $sIdx => $sColRaw) {
+                                $sCol = preg_replace('/[^a-zA-Z0-9_.]/', '', (string)$sColRaw);
+                                if ($sCol === '') continue;
+                                $pKey = ':qs' . $sIdx;
+                                $orBranches[] = "{$sCol} LIKE {$pKey}";
+                                $whereParams[$pKey] = '%' . $sVal . '%';
+                            }
+                            if (!empty($orBranches)) {
+                                $whereParts[] = '( ' . implode(' OR ', $orBranches) . ' )';
+                            }
+                        }
+                    }
+
+                    if (!empty($node['byExpr'])) {
+                        $byVal = trim((string)($this->evalDynamicExprOrLiteral((string)$node['byExpr'], $context) ?? ''));
+                        if ($byVal === '') {
+                            $whereParts[] = '1 = 0';
+                        } elseif (ctype_digit($byVal)) {
+                            $whereParts[] = '( slug = :owby0 OR id = :owby1 )';
+                            $whereParams[':owby0'] = $byVal;
+                            $whereParams[':owby1'] = (int)$byVal;
+                        } else {
+                            $whereParts[] = 'slug = :owby0';
+                            $whereParams[':owby0'] = $byVal;
+                        }
+                    }
+
+                    $whereSql = !empty($whereParts) ? implode(' AND ', $whereParts) : null;
 
                     $records = $this->executeQueryNode($table, $whereSql, $whereParams, $node, $context);
 
@@ -412,6 +495,7 @@ class Renderer {
                     $gateway = $node['gateway'] ?? '';
                     $amount = !empty($node['amount']) ? $this->evaluateStringWithContext($node['amount'], $context) : '';
                     $currency = $node['currency'] ?? '';
+                    $slugFrom = $node['slugFrom'] ?? '';
                     $extra = $node['extra'] ?? '';
                     $validate = $node['validate'] ?? '';
                     $success = !empty($node['success']) ? $this->evaluateStringWithContext($node['success'], $context) : '';
@@ -419,7 +503,7 @@ class Renderer {
 
                     $sigExtra = FormHandler::buildSignatureExtra(
                         $owner, $allow, $mailTo, $mailSubject, $gateway, $amount, $currency,
-                        $validate, $success, $ajaxFlag
+                        $validate, $success, $ajaxFlag, $slugFrom
                     );
                     $signature = FormHandler::generateSignature($actionType, $table, $where, $fields, $redirect, $sigExtra);
                     $tagName = $node['tagName'] ?? 'form';
@@ -460,6 +544,9 @@ class Renderer {
                     if ($currency !== '') {
                         $html .= "  <input type=\"hidden\" name=\"_oneweb_currency\" value=\"" . htmlspecialchars($currency, ENT_QUOTES, 'UTF-8') . "\">\n";
                     }
+                    if ($slugFrom !== '') {
+                        $html .= "  <input type=\"hidden\" name=\"_oneweb_slug_from\" value=\"" . htmlspecialchars($slugFrom, ENT_QUOTES, 'UTF-8') . "\">\n";
+                    }
                     if (!empty($node['ajax'])) {
                         $html .= "  <input type=\"hidden\" name=\"_oneweb_ajax\" value=\"1\">\n";
                     }
@@ -471,6 +558,28 @@ class Renderer {
                     }
                     $html .= "  <input type=\"hidden\" name=\"_oneweb_signature\" value=\"" . htmlspecialchars($signature, ENT_QUOTES, 'UTF-8') . "\">\n";
                     $html .= "  <input type=\"hidden\" name=\"_oneweb_redirect\" value=\"" . htmlspecialchars($redirect, ENT_QUOTES, 'UTF-8') . "\">\n";
+
+                    if ($tagName === 'form' && in_array($actionType, ['insert', 'update', 'upsert', 'register'], true) && ($fields === '' || $validate === '')) {
+                        $autoMeta = base64_encode(json_encode([
+                            'action'      => $actionType,
+                            'table'       => $table,
+                            'where'       => $where,
+                            'fields'      => $fields,
+                            'redirect'    => $redirect,
+                            'owner'       => $owner,
+                            'allow'       => $allow,
+                            'mailTo'      => $mailTo,
+                            'mailSubject' => $mailSubject,
+                            'gateway'     => $gateway,
+                            'amount'      => $amount,
+                            'currency'    => $currency,
+                            'validate'    => $validate,
+                            'success'     => $success,
+                            'ajaxFlag'    => $ajaxFlag,
+                            'slugFrom'    => $slugFrom,
+                        ], JSON_UNESCAPED_UNICODE) ?: '{}');
+                        $html .= "<!--OW_AUTOFORM:{$autoMeta}-->";
+                    }
 
                     if ($tagName === 'button') {
                         $btnChildren = !empty($node['children']) ? $this->renderNodeList($node['children'], $context) : ucfirst($actionType);
@@ -540,6 +649,14 @@ class Renderer {
     /**
      * Safely build parameterized WHERE SQL from template string containing {{ expr }}.
      */
+    private function evalDynamicExprOrLiteral(string $raw, array $context): mixed {
+        $raw = trim($raw);
+        if (preg_match('/^\{\{\s*(.+?)\s*\}\}$/', $raw, $m)) {
+            return $this->evaluateExpression($m[1], $context);
+        }
+        return $this->evaluateExpression($raw, $context);
+    }
+
     private function buildSafeWhereFromTemplate(string $rawWhere, array $context, array &$boundParams): string {
         $idx = 0;
         // Replace quoted "{{ expr }}" or '{{ expr }}' or unquoted {{ expr }} directly with :qN placeholders
@@ -567,6 +684,154 @@ class Renderer {
         ], $boundParams);
     }
 
+    private function applyAutoFormInference(string $html): string {
+        if (strpos($html, '<!--OW_AUTOFORM:') === false) {
+            return $html;
+        }
+        return (string)preg_replace_callback('/(<form\b[^>]*>[\s\S]*?)<!--OW_AUTOFORM:([A-Za-z0-9+\/=]+)-->([\s\S]*?<\/form>)/i', function($m) {
+            $prefix = $m[1];
+            $meta = json_decode(base64_decode($m[2]) ?: '{}', true);
+            $body = $m[3];
+            if (!is_array($meta) || empty($meta['action'])) {
+                return $prefix . $body;
+            }
+
+            $inferredFields = [];
+            $ruleMap = [];
+            $hasNamedFileInput = false;
+            $tableClean = preg_replace('/[^a-zA-Z0-9_]/', '', (string)($meta['table'] ?? ''));
+
+            if (preg_match_all('/<(?:(select)\b([^>]*)>([\s\S]*?)<\/select|(input|textarea)\b([^>]*))>/i', $body, $fieldMatches, PREG_SET_ORDER)) {
+                foreach ($fieldMatches as $fm) {
+                    $tag = !empty($fm[1]) ? strtolower($fm[1]) : strtolower($fm[4]);
+                    $attrsRaw = !empty($fm[1]) ? ($fm[2] ?? '') : ($fm[5] ?? '');
+                    $innerSelect = !empty($fm[1]) ? ($fm[3] ?? '') : '';
+                    if (!preg_match('/\bname\s*=\s*(?:"([^"]+)"|\'([^\']+)\')/i', $attrsRaw, $nm)) {
+                        continue;
+                    }
+                    $fName = trim((string)($nm[1] !== '' ? $nm[1] : ($nm[2] ?? '')));
+                    if ($fName === '' || str_starts_with($fName, '_oneweb_')) {
+                        continue;
+                    }
+                    $inputType = '';
+                    if ($tag === 'input' && preg_match('/\btype\s*=\s*(?:"([^"]+)"|\'([^\']+)\'|([^\s>]+))/i', $attrsRaw, $tm)) {
+                        $inputType = strtolower(trim((string)($tm[1] ?: $tm[2] ?: $tm[3] ?? '')));
+                        if (in_array($inputType, ['submit', 'button', 'reset', 'image'], true)) {
+                            continue;
+                        }
+                        if ($inputType === 'file') {
+                            $hasNamedFileInput = true;
+                        }
+                    }
+                    if (!in_array($fName, $inferredFields, true)) {
+                        $inferredFields[] = $fName;
+                    }
+                    if (($meta['validate'] ?? '') === '') {
+                        $rules = $ruleMap[$fName] ?? [];
+                        if (preg_match('/(?:^|\s)required(?:\s|=|$)/i', $attrsRaw) && !in_array('required', $rules, true)) {
+                            $rules[] = 'required';
+                        }
+                        if ($inputType === 'email' && !in_array('email', $rules, true)) {
+                            $rules[] = 'email';
+                        } elseif ($inputType === 'number' && !in_array('numeric', $rules, true)) {
+                            $rules[] = 'numeric';
+                        }
+                        if (preg_match('/\bminlength\s*=\s*["\']?(\d+)["\']?/i', $attrsRaw, $minM)) {
+                            $r = 'min:' . (int)$minM[1];
+                            if (!in_array($r, $rules, true)) $rules[] = $r;
+                        }
+                        if (preg_match('/\bmaxlength\s*=\s*["\']?(\d+)["\']?/i', $attrsRaw, $maxM)) {
+                            $r = 'max:' . (int)$maxM[1];
+                            if (!in_array($r, $rules, true)) $rules[] = $r;
+                        }
+                        if ($tableClean !== '' && preg_match('/(?:^|\s)unique(?:\s|=|$)/i', $attrsRaw)) {
+                            $r = 'unique:' . $tableClean . ',' . $fName;
+                            if (!in_array($r, $rules, true)) $rules[] = $r;
+                        }
+                        if ($tag === 'select' && $innerSelect !== '' && preg_match_all('/<option\b[^>]*\bvalue\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $innerSelect, $optM, PREG_SET_ORDER)) {
+                            $optVals = [];
+                            $safeOpts = true;
+                            foreach ($optM as $om) {
+                                $ov = trim((string)($om[1] !== '' ? $om[1] : ($om[2] ?? '')));
+                                if ($ov === '') continue;
+                                if (preg_match('/[,;|]/', $ov)) {
+                                    $safeOpts = false;
+                                    break;
+                                }
+                                if (!in_array($ov, $optVals, true)) {
+                                    $optVals[] = $ov;
+                                }
+                            }
+                            if ($safeOpts && !empty($optVals)) {
+                                $r = 'in:' . implode(',', $optVals);
+                                if (!in_array($r, $rules, true)) $rules[] = $r;
+                            }
+                        }
+                        if (!empty($rules)) {
+                            $ruleMap[$fName] = $rules;
+                        }
+                    }
+                }
+            }
+
+            if ($hasNamedFileInput && stripos($prefix, 'enctype=') === false) {
+                $prefix = preg_replace('/<form\b/i', '<form enctype="multipart/form-data"', $prefix, 1) ?? $prefix;
+            }
+
+            if (empty($inferredFields)) {
+                return $prefix . $body;
+            }
+
+            $finalFields = (string)($meta['fields'] ?? '');
+            if ($finalFields === '') {
+                $finalFields = implode(',', $inferredFields);
+                $fieldsInput = "  <input type=\"hidden\" name=\"_oneweb_fields\" value=\"" . htmlspecialchars($finalFields, ENT_QUOTES, 'UTF-8') . "\">\n";
+                $prefix = preg_replace('/(<input[^>]*name="_oneweb_action"[^>]*>\s*)/i', '$1' . $fieldsInput, $prefix, 1) ?? ($prefix . $fieldsInput);
+            }
+
+            $finalValidate = (string)($meta['validate'] ?? '');
+            if ($finalValidate === '' && !empty($ruleMap)) {
+                $ruleParts = [];
+                foreach ($ruleMap as $col => $rList) {
+                    $ruleParts[] = $col . '|' . implode('|', $rList);
+                }
+                $finalValidate = implode(';', $ruleParts);
+                $valInput = "  <input type=\"hidden\" name=\"_oneweb_validate\" value=\"" . htmlspecialchars($finalValidate, ENT_QUOTES, 'UTF-8') . "\">\n";
+                $prefix = preg_replace('/(\s*<input[^>]*name="_oneweb_signature")/i', "\n" . rtrim($valInput) . '$1', $prefix, 1) ?? ($prefix . $valInput);
+            }
+
+            $sigExtra = FormHandler::buildSignatureExtra(
+                (string)($meta['owner'] ?? ''),
+                (string)($meta['allow'] ?? ''),
+                (string)($meta['mailTo'] ?? ''),
+                (string)($meta['mailSubject'] ?? ''),
+                (string)($meta['gateway'] ?? ''),
+                (string)($meta['amount'] ?? ''),
+                (string)($meta['currency'] ?? ''),
+                $finalValidate,
+                (string)($meta['success'] ?? ''),
+                (string)($meta['ajaxFlag'] ?? ''),
+                (string)($meta['slugFrom'] ?? '')
+            );
+            $newSig = FormHandler::generateSignature(
+                (string)$meta['action'],
+                (string)($meta['table'] ?? ''),
+                (string)($meta['where'] ?? ''),
+                $finalFields,
+                (string)($meta['redirect'] ?? '/'),
+                $sigExtra
+            );
+            $prefix = preg_replace(
+                '/(<input[^>]*name="_oneweb_signature"[^>]*value=")[^"]*(")/i',
+                '${1}' . htmlspecialchars($newSig, ENT_QUOTES, 'UTF-8') . '${2}',
+                $prefix,
+                1
+            ) ?? $prefix;
+
+            return $prefix . $body;
+        }, $html);
+    }
+
     private function normalizeRedirectAttr(string $redirect): string {
         $redirect = trim($redirect);
         if ($redirect === '' || str_starts_with($redirect, '//') || preg_match('/^[a-zA-Z][a-zA-Z0-9+.-]*:/', $redirect)) {
@@ -583,12 +848,23 @@ class Renderer {
         return preg_replace('/\.one$/i', '', $file);
     }
 
+    private function resolvePublicDir(): string {
+        $norm = str_replace('\\', '/', rtrim($this->viewsDir, '/\\'));
+        if (str_ends_with($norm, '/public')) {
+            return $norm;
+        }
+        $pos = strrpos($norm, '/public/');
+        if ($pos !== false) {
+            return substr($norm, 0, $pos + 7);
+        }
+        return dirname($this->viewsDir) . '/public';
+    }
+
     private function resolveIncludePath(string $file): ?string {
         $clean = $this->sanitizeRelativePath($file);
         if ($clean === null) return null;
 
-        $rootDir = dirname($this->viewsDir);
-        $publicDir = $rootDir . '/public';
+        $publicDir = $this->resolvePublicDir();
 
         $paths = [
             $publicDir . '/' . $clean . '.one',
@@ -611,8 +887,7 @@ class Renderer {
         $clean = $this->sanitizeRelativePath($file);
         if ($clean === null) return null;
 
-        $rootDir = dirname($this->viewsDir);
-        $publicDir = $rootDir . '/public';
+        $publicDir = $this->resolvePublicDir();
 
         $paths = [
             $publicDir . '/layouts/' . $clean . '.one',
@@ -634,8 +909,7 @@ class Renderer {
         $cleanName = preg_replace('/^one-/i', '', strtolower(trim($compName)));
         if (strpos($cleanName, '..') !== false) return null;
 
-        $rootDir = dirname($this->viewsDir);
-        $publicDir = $rootDir . '/public';
+        $publicDir = $this->resolvePublicDir();
 
         $candidates = [
             $publicDir . '/components/' . $compName . '.one',
@@ -670,7 +944,7 @@ class Renderer {
             $baseExpr = array_shift($pipeParts);
             $val = $this->evaluateExpression($baseExpr, $context);
             foreach ($pipeParts as $filter) {
-                $val = $this->applyFilter($val, trim($filter));
+                $val = $this->applyFilter($val, trim($filter), $context);
             }
             return $val;
         }
@@ -771,6 +1045,21 @@ class Renderer {
                     'first' => !empty($coll) ? reset($coll) : null,
                     'last'  => !empty($coll) ? end($coll) : null,
                     'empty' => empty($coll),
+                    default => null
+                };
+            }
+            if (is_object($coll)) {
+                return match ($method) {
+                    'count' => 1,
+                    'first', 'last' => $coll,
+                    'empty' => false,
+                    default => null
+                };
+            }
+            if (array_key_exists($collName, $context) && $coll === null) {
+                return match ($method) {
+                    'count' => 0,
+                    'empty' => true,
                     default => null
                 };
             }
@@ -900,15 +1189,18 @@ class Renderer {
         return $match;
     }
 
-    private function applyFilter($val, string $filterSpec) {
+    private function applyFilter($val, string $filterSpec, array $context = []) {
         $filterName = $filterSpec;
         $filterArg = null;
+        $filterName = strtolower(trim(strpos($filterSpec, '(') !== false ? substr($filterSpec, 0, (int)strpos($filterSpec, '(')) : $filterSpec));
 
         if (preg_match('/^([a-zA-Z0-9_]+)\s*\((.*)\)$/s', $filterSpec, $m)) {
-            $filterName = $m[1];
+            $filterName = strtolower(trim($m[1]));
             $rawArg = trim($m[2]);
             if ((str_starts_with($rawArg, '"') && str_ends_with($rawArg, '"')) || (str_starts_with($rawArg, "'") && str_ends_with($rawArg, "'"))) {
                 $filterArg = substr($rawArg, 1, -1);
+            } elseif ($rawArg !== '' && !is_numeric($rawArg) && $filterName === 'default') {
+                $filterArg = $this->evaluateExpression($rawArg, $context);
             } else {
                 $filterArg = $rawArg;
             }
@@ -971,6 +1263,23 @@ class Renderer {
                 $en = ['0','1','2','3','4','5','6','7','8','9'];
                 $bn = ['০','১','২','৩','৪','৫','৬','৭','৮','৯'];
                 return str_replace($en, $bn, (string)$val);
+
+            case 'reading_time':
+            case 'read_time':
+                return Editorial::readingTime((string)$val, is_numeric($filterArg) ? (int)$filterArg : 200);
+
+            case 'time_ago':
+            case 'ago':
+                return Editorial::timeAgo($val);
+
+            case 'excerpt':
+                return Editorial::excerpt((string)$val, is_numeric($filterArg) ? (int)$filterArg : 160);
+
+            case 'strip_tags':
+                return strip_tags((string)$val);
+
+            case 'like':
+                return '%' . (string)$val . '%';
 
             default:
                 return $val;
